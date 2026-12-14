@@ -42,7 +42,7 @@ from marketplace.models import (
     Wishlist,
 )
 from labels import services as label_services
-from labels.models import LabelDesign, ScanRecord, SecurityLabel
+from labels.models import ImageCertificate, ImageCheck, LabelDesign, ScanRecord, SecurityLabel
 from labels.watermark import simulate as wm_simulate
 from marketplace.qr import generate_product_qr
 from marketplace.seed_art import render
@@ -567,6 +567,8 @@ class Command(BaseCommand):
         self.create_extras(users, products)
         self.step('Invisible security labels (encode + anchor) and example scans')
         self.create_labels(users, products)
+        self.step('Certified product photos: downloads and example checks')
+        self.create_photo_examples(users, products)
         self.step('Verifying ledger')
         result = chain.verify_chain()
         self.summary(result)
@@ -574,7 +576,7 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     def create_labels(self, users, products):
         label_services.ensure_default_design()
-        no_label = {'Celadon Sake Bottle', 'Turquoise Fez Bottle'}   # show that labels are optional
+        no_label = {'Celadon Sake Bottle', 'Turquoise Fez Bottle'}  # show that labels are optional
         issued = []
         for name, product in products.items():
             product.refresh_from_db()
@@ -605,12 +607,53 @@ class Command(BaseCommand):
         scan = label_services.verify_upload(fake_photo(original, 99), None, source='web')
         self.stdout.write(f'   scan of an unencoded emblem: {scan.get_result_display()} ({scan.decoded_code})')
 
+    def create_photo_examples(self, users, products):
+        from django.test import RequestFactory
+
+        from labels import image_services
+
+        certified = ImageCertificate.objects.filter(kind=ImageCertificate.KIND_DISPLAY).count()
+        self.stdout.write(f'   {certified} photos certified (display copies)')
+        product = products['White Raku Moon Jar']
+        pi = product.images.first()
+        request = RequestFactory().get('/')
+        request.user = product.creator
+        request.META['REMOTE_ADDR'] = '203.0.113.10'
+        cert = image_services.download_certificate(pi, request)
+        self.stdout.write(f'   {product.creator.username} downloaded a certified copy ({cert.code})')
+
+        class Upload(io.BytesIO):
+            name = 'shared.jpg'
+
+        def upload(img):
+            buf = Upload()
+            img.save(buf, format='JPEG', quality=85)
+            buf.seek(0)
+            return buf
+
+        with cert.encoded_file.open('rb') as fh:
+            shared = Image.open(fh).convert('RGB')
+        shared.thumbnail((900, 900))
+        check = image_services.check_image(upload(shared), None, source='web')
+        self.stdout.write(f'   check of a re-shared copy: {check.get_status_display()}')
+        edited = shared.copy()
+        d = ImageDraw.Draw(edited)
+        w, h = edited.size
+        d.rectangle([int(w * 0.58), int(h * 0.06), int(w * 0.94), int(h * 0.24)], fill=(220, 30, 40))
+        d.text((int(w * 0.62), int(h * 0.13)), 'SALE -70%', fill='white')
+        check = image_services.check_image(upload(edited), None, source='web')
+        self.stdout.write(
+            f'   check of an edited copy: {check.get_status_display()} ({check.edited_fraction:.1%} changed)'
+        )
+
     def step(self, text):
         self.stdout.write(self.style.MIGRATE_HEADING(f'• {text}'))
 
     def clear(self):
         with transaction.atomic():
             for model in (
+                ImageCheck,
+                ImageCertificate,
                 ScanRecord,
                 SecurityLabel,
                 LabelDesign,
@@ -635,7 +678,18 @@ class Command(BaseCommand):
                 model.objects.all().delete()
             User.objects.all().delete()
         media = Path(settings.MEDIA_ROOT)
-        for sub in ('products', 'qrcodes', 'receipts', 'avatars', 'payment_qr', 'digital', 'labels'):
+        for sub in (
+            'products',
+            'qrcodes',
+            'receipts',
+            'avatars',
+            'payment_qr',
+            'digital',
+            'labels',
+            'certified',
+            'image-checks',
+            'cache',
+        ):
             shutil.rmtree(media / sub, ignore_errors=True)
 
     def create_users(self):

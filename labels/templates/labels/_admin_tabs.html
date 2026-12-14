@@ -13,6 +13,7 @@
         <a href="{% url 'labels:designs' %}" class="px-4 py-2 rounded-full whitespace-nowrap transition {% if n == 'designs' or n == 'design_detail' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="fas fa-palette mr-1.5"></i>Logo designs</a>
         <a href="{% url 'labels:calibration' %}" class="px-4 py-2 rounded-full whitespace-nowrap transition {% if n == 'calibration' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="fas fa-sliders mr-1.5"></i>Printer calibration</a>
         <a href="{% url 'labels:lab' %}" class="px-4 py-2 rounded-full whitespace-nowrap transition {% if n == 'lab' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="fas fa-flask mr-1.5"></i>Decoder lab</a>
+        <a href="{% url 'labels:admin_images' %}" class="px-4 py-2 rounded-full whitespace-nowrap transition {% if n == 'admin_images' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="far fa-images mr-1.5"></i>Certified images</a>
         <a href="{% url 'labels:evaluation' %}" class="px-4 py-2 rounded-full whitespace-nowrap transition {% if n == 'evaluation' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="fas fa-chart-line mr-1.5"></i>Evaluation</a>
     </nav>
 </div>

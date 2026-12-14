@@ -204,6 +204,8 @@ def product_detail(request, product_code):
             'review_form': ReviewForm(),
             'similar': similar,
             'chain_token': product.chain_token(),
+            'gallery': [{'id': img.pk, 'url': img.display_url, 'certified': bool(img.display_image)}
+                        for img in product.images.all() if img.image],  # fmt: skip
             'security_label': product.security_labels.exclude(status='revoked').first(),
             'can_manage_label': user.is_authenticated and (user.is_admin or user.pk == product.current_owner_id),
             'is_owner': user.is_authenticated and user.pk == product.current_owner_id,

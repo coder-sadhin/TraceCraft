@@ -13,6 +13,7 @@ User = settings.AUTH_USER_MODEL
 
 
 CALIBRATION_PREFIX = '99'
+IMAGE_PREFIX = '98'  # certified product-image codes
 CALIBRATION_STRENGTHS = [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
 
 
@@ -138,7 +139,7 @@ class SecurityLabel(models.Model):
         while True:
             body = str(secrets.randbelow(9 * 10 ** (CODE_DIGITS - 2)) + 10 ** (CODE_DIGITS - 2))
             code = body + luhn_digit(body)
-            if code.startswith(CALIBRATION_PREFIX):  # reserved for printer-calibration labels
+            if code.startswith((CALIBRATION_PREFIX, IMAGE_PREFIX)):  # reserved namespaces
                 continue
             if not cls.objects.filter(code=code).exists():
                 return code
@@ -225,3 +226,116 @@ class EvaluationRun(models.Model):
     def duration(self):
         end = self.finished_at or timezone.now()
         return int((end - self.started_at).total_seconds())
+
+
+class ImageCertificate(models.Model):
+    """An invisible certificate hidden in a copy of a product photo.
+
+    kind='display'  : the copy shown on the website (one per photo)
+    kind='download' : a personal copy downloaded by a user or visitor (traceable to them)
+    The certificate keeps a snapshot of the product and the path of the original photo,
+    so it can still be verified after the photo or the listing is removed.
+    """
+
+    KIND_DISPLAY = 'display'
+    KIND_DOWNLOAD = 'download'
+    KIND_CHOICES = [(KIND_DISPLAY, 'Website display copy'), (KIND_DOWNLOAD, 'Downloaded copy')]
+    ROLE_CHOICES = [('creator', 'Potter'), ('owner', 'Owner'), ('admin', 'Admin'), ('user', 'Member'),
+                    ('visitor', 'Visitor')]  # fmt: skip
+
+    code = models.CharField(max_length=CODE_DIGITS, unique=True)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    product_image = models.ForeignKey('marketplace.ProductImage', null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name='certificates')  # fmt: skip
+    product = models.ForeignKey('marketplace.Product', null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name='image_certificates')  # fmt: skip
+    product_code = models.CharField(max_length=50)
+    product_name = models.CharField(max_length=200)
+    reference_name = models.CharField(max_length=255)  # storage path of the ORIGINAL photo
+    encoded_file = models.FileField(upload_to='certified/', blank=True)
+    quality = models.JSONField(default=dict, blank=True)
+    downloaded_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name='image_downloads')  # fmt: skip
+    downloader_role = models.CharField(max_length=10, choices=ROLE_CHOICES, blank=True, default='')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    download_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['product_image'], condition=Q(kind='display'), name='one_display_cert')
+        ]
+
+    def __str__(self):
+        return f'{self.get_kind_display()} {self.code} ({self.product_code})'
+
+    @classmethod
+    def generate_code(cls):
+        while True:
+            body = IMAGE_PREFIX + f'{secrets.randbelow(10 ** (CODE_DIGITS - 3)):0{CODE_DIGITS - 3}d}'
+            code = body + luhn_digit(body)
+            if not cls.objects.filter(code=code).exists():
+                return code
+
+    def public_source(self):
+        """Who this copy came from, as shown to the public (no personal data for ordinary users)."""
+        if self.kind == self.KIND_DISPLAY:
+            return 'the official TraceCraft listing'
+        if self.downloader_role in ('creator', 'owner') and self.downloaded_by:
+            profile = getattr(self.downloaded_by, 'profile', None)
+            name = (profile.name if profile and profile.name else None) or self.downloaded_by.display_name
+            return f'{self.get_downloader_role_display().lower()} {name}'
+        return 'a TraceCraft member' if self.downloaded_by_id else 'a website visitor'
+
+
+class ImageCheck(models.Model):
+    """One verification of an uploaded image."""
+
+    STATUS_CERTIFIED = 'certified'
+    STATUS_EDITED = 'edited'
+    STATUS_UNCERTIFIED = 'uncertified'
+    STATUS_UNKNOWN = 'unknown_code'
+    STATUS_NOT_FOUND = 'not_found'
+    STATUS_ERROR = 'error'
+    STATUS_CHOICES = [
+        (STATUS_CERTIFIED, 'Certified TraceCraft image'),
+        (STATUS_EDITED, 'Edited copy'),
+        (STATUS_UNCERTIFIED, 'Uncertified copy'),
+        (STATUS_UNKNOWN, 'Unknown certificate'),
+        (STATUS_NOT_FOUND, 'Not a TraceCraft image'),
+        (STATUS_ERROR, 'Unreadable image'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    image = models.ImageField(upload_to='image-checks/%Y/%m/')
+    overlay = models.ImageField(upload_to='image-checks/%Y/%m/', null=True, blank=True)
+    certificate = models.ForeignKey(ImageCertificate, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='checks')  # fmt: skip
+    product = models.ForeignKey('marketplace.Product', null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name='image_checks')  # fmt: skip
+    matched_reference = models.CharField(max_length=255, blank=True, default='')
+    decoded_code = models.CharField(max_length=CODE_DIGITS, blank=True, default='')
+    error_code = models.CharField(max_length=30, blank=True, default='')
+    match_method = models.CharField(max_length=20, blank=True, default='')
+    presence = models.FloatField(default=0)
+    coverage = models.FloatField(default=0)
+    edited_fraction = models.FloatField(default=0)
+    regions = models.JSONField(default=list, blank=True)
+    also_matches = models.JSONField(default=list, blank=True)  # product codes of look-alike photos
+    details = models.JSONField(default=dict, blank=True)
+    elapsed_ms = models.PositiveIntegerField(default=0)
+    source = models.CharField(max_length=10, default='web')
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='image_checks')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Image check {self.created_at:%Y-%m-%d %H:%M} {self.status}'
+
+    def get_absolute_url(self):
+        return reverse('labels:image_result', args=[self.pk])

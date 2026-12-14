@@ -1,0 +1,6 @@
+{% with n=request.resolver_match.url_name %}
+<div class="inline-flex p-1 rounded-full bg-white border border-gray-200 shadow-sm text-sm font-semibold mb-6">
+    <a href="{% url 'labels:verify' %}" class="px-4 py-2 rounded-full transition {% if n == 'verify' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="fas fa-shield-halved mr-1.5"></i>Security label</a>
+    <a href="{% url 'labels:verify_image' %}" class="px-4 py-2 rounded-full transition {% if n == 'verify_image' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}"><i class="far fa-image mr-1.5"></i>Product photo</a>
+</div>
+{% endwith %}

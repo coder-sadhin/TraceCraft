@@ -1,0 +1,49 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}Certified images{% endblock %}
+{% block panel %}
+{% include "labels/_admin_tabs.html" with heading="Certified product images" subheading="Every product photo carries an invisible certificate; downloads are personal and traceable; anyone can check a photo." %}
+<div class="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
+    <div class="card p-5"><p class="text-xs text-gray-500">Photos certified</p><p class="font-display text-3xl font-semibold mt-1">{{ certified }}<span class="text-base text-gray-400"> / {{ total_images }}</span></p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Personal downloads</p><p class="font-display text-3xl font-semibold mt-1">{{ downloads }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Photo checks</p><p class="font-display text-3xl font-semibold mt-1">{{ total_checks }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Certified results</p><p class="font-display text-3xl font-semibold mt-1 text-emerald-600">{{ summary.certified|default:0 }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Edited copies</p><p class="font-display text-3xl font-semibold mt-1 text-orange-600">{{ summary.edited|default:0 }}</p></div>
+</div>
+{% if missing %}
+<form method="post" class="card p-5 mb-6 flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50">{% csrf_token %}<input type="hidden" name="action" value="certify">
+    <p class="text-sm text-amber-900"><i class="fas fa-triangle-exclamation mr-1"></i>{{ missing }} photo{{ missing|pluralize }} without a certificate (uploaded before this feature, or smaller than 256 px).</p>
+    <button class="btn-primary text-sm"><i class="fas fa-certificate"></i> Certify missing photos</button>
+</form>
+{% endif %}
+<div class="grid xl:grid-cols-2 gap-6">
+    <div class="card overflow-x-auto">
+        <div class="p-5 border-b flex justify-between"><h2 class="font-sans font-semibold">Recent photo checks</h2><a href="{% url 'labels:verify_image' %}" class="text-sm text-indigo-600">Check a photo</a></div>
+        <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+        {% for c in recent_checks %}
+        <tr><td class="px-4 py-3"><img src="{{ c.image.url }}" class="w-10 h-10 rounded-lg object-cover" alt=""></td>
+            <td class="px-4 py-3"><span class="badge {% if c.status == 'certified' %}bg-emerald-100 text-emerald-700{% elif c.status == 'edited' %}bg-orange-100 text-orange-700{% elif c.status == 'uncertified' %}bg-amber-100 text-amber-700{% elif c.status == 'error' %}bg-gray-100 text-gray-600{% else %}bg-red-100 text-red-700{% endif %}">{{ c.get_status_display }}</span>
+                <p class="text-xs text-gray-500 mt-1">{{ c.product.name|default:"—" }}</p></td>
+            <td class="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{{ c.created_at|date:"M j H:i" }}</td>
+            <td class="px-4 py-3 text-right"><a href="{{ c.get_absolute_url }}" class="text-indigo-600 hover:underline">View</a></td></tr>
+        {% empty %}<tr><td class="p-8 text-center text-gray-500">No checks yet.</td></tr>{% endfor %}
+        </tbody></table>
+    </div>
+    <div class="card overflow-x-auto">
+        <div class="p-5 border-b"><h2 class="font-sans font-semibold">Recent personal downloads</h2></div>
+        <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+        {% for d in recent_downloads %}
+        <tr><td class="px-4 py-3 mono text-xs">{{ d.code }}</td>
+            <td class="px-4 py-3">{{ d.product_name }}<p class="text-xs text-gray-500">{{ d.product_code }}</p></td>
+            <td class="px-4 py-3 text-xs">{% if d.downloaded_by %}{{ d.downloaded_by.display_name }}{% else %}visitor {{ d.ip_address|default:"" }}{% endif %}<span class="block text-gray-400">{{ d.get_downloader_role_display }}</span></td>
+            <td class="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{{ d.created_at|date:"M j H:i" }} · ×{{ d.download_count }}</td></tr>
+        {% empty %}<tr><td class="p-8 text-center text-gray-500">No downloads yet.</td></tr>{% endfor %}
+        </tbody></table>
+    </div>
+</div>
+{% if flagged %}
+<div class="card p-6 mt-6 border-orange-200">
+    <p class="font-semibold text-gray-900 mb-3"><i class="fas fa-flag text-orange-500 mr-1"></i> Edited copies &amp; unknown certificates</p>
+    <ul class="text-sm space-y-2">{% for c in flagged %}<li><a href="{{ c.get_absolute_url }}" class="font-medium hover:text-indigo-600">{{ c.created_at|date:"M j H:i" }} · {{ c.get_status_display }} · {{ c.product.name|default:c.decoded_code }}</a>{% if c.edited_fraction %}<span class="text-gray-500"> — {{ c.regions|length }} edited region{{ c.regions|length|pluralize }}</span>{% endif %}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% endblock %}

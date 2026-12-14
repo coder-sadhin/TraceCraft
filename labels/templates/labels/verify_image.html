@@ -1,0 +1,47 @@
+{% extends "base/base.html" %}
+{% block title %}Verify a product photo — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<section class="sand-bg border-b border-gray-200/70">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid lg:grid-cols-2 gap-12 items-center">
+    <div>
+        {% include "labels/_verify_tabs.html" %}
+        <h1 class="text-5xl sm:text-6xl font-semibold text-gray-900 leading-[1.05]">Is this photo <em class="not-italic text-indigo-600">real?</em></h1>
+        <p class="text-gray-600 mt-5 text-lg leading-relaxed">Every photo on TraceCraft carries an invisible certificate. Found one of our photos on another website, in a chat or an ad? Upload it — we'll tell you which listing it comes from, who shared it, and whether it has been <strong class="text-gray-900">edited</strong>.</p>
+        <div class="mt-8 grid grid-cols-3 gap-2 sm:gap-3 text-center">
+            <div class="card p-3 sm:p-4"><p class="font-display text-2xl sm:text-3xl font-semibold">{{ certified_count }}</p><p class="text-xs text-gray-500">certified photos</p></div>
+            <div class="card p-3 sm:p-4"><i class="fas fa-crop-simple text-indigo-600"></i><p class="text-xs text-gray-500 mt-1">survives resizing, crops &amp; screenshots</p></div>
+            <div class="card p-3 sm:p-4"><i class="fas fa-pen-ruler text-indigo-600"></i><p class="text-xs text-gray-500 mt-1">highlights edited areas</p></div>
+        </div>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="card p-6 sm:p-8 shadow-xl shadow-gray-200/60" x-data="{ preview: '', busy: false }" @submit="busy = true">
+        {% csrf_token %}
+        <label class="block relative aspect-[4/3] rounded-3xl overflow-hidden cursor-pointer border-2 border-dashed transition" :class="preview ? 'border-transparent bg-gray-900' : 'border-gray-300 bg-gray-50 hover:border-indigo-400'">
+            <template x-if="!preview">
+                <span class="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
+                    <span class="w-16 h-16 rounded-2xl ink-bg text-white flex items-center justify-center text-2xl shadow-lg"><i class="far fa-image"></i></span>
+                    <span class="font-semibold text-gray-900 mt-5">Choose or drop an image</span>
+                    <span class="text-sm text-gray-500 mt-1">JPG, PNG or WEBP · screenshots welcome</span>
+                </span>
+            </template>
+            <img x-show="preview" :src="preview" class="absolute inset-0 w-full h-full object-contain" alt="">
+            <div x-show="busy" x-cloak class="absolute inset-0 bg-black/45">
+                <div class="absolute left-[6%] right-[6%] h-1 rounded-full bg-indigo-400 shadow-[0_0_24px_6px_rgba(210,118,80,.8)] animate-scan"></div>
+                <p class="absolute bottom-5 inset-x-0 text-center text-white text-sm font-semibold"><i class="fas fa-circle-notch fa-spin mr-2"></i>Searching listings &amp; reading the certificate…</p>
+            </div>
+            <input type="file" name="image" accept="image/*" required class="hidden" @change="const f=$event.target.files[0]; if (f) preview = URL.createObjectURL(f)">
+        </label>
+        <button class="btn-primary w-full py-3.5 mt-5 text-base" :disabled="!preview || busy" :class="(!preview || busy) && 'opacity-60 cursor-not-allowed'">
+            <span x-show="!busy"><i class="fas fa-magnifying-glass"></i> Check this photo</span>
+            <span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Checking…</span>
+        </button>
+        <p class="text-xs text-gray-500 text-center mt-3"><i class="fas fa-lock mr-1"></i>The uploaded image is kept with the check record to help fight fraud.</p>
+    </form>
+</div>
+</section>
+<section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    <div class="card p-6"><p class="text-emerald-600 font-semibold"><i class="fas fa-circle-check mr-1"></i> Certified</p><p class="text-sm text-gray-600 mt-2">An official TraceCraft photo, unchanged. We show the listing and who it was shared by.</p></div>
+    <div class="card p-6"><p class="text-orange-600 font-semibold"><i class="fas fa-pen-to-square mr-1"></i> Edited copy</p><p class="text-sm text-gray-600 mt-2">Based on one of our photos, but parts were changed — we highlight where.</p></div>
+    <div class="card p-6"><p class="text-amber-600 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i> Uncertified copy</p><p class="text-sm text-gray-600 mt-2">Matches a listing photo but carries no certificate — it did not come from our website.</p></div>
+    <div class="card p-6"><p class="text-red-600 font-semibold"><i class="fas fa-circle-xmark mr-1"></i> Not a TraceCraft photo</p><p class="text-sm text-gray-600 mt-2">Not found in our listings. For a physical piece, check its <a href="{% url 'labels:verify' %}" class="underline">security label</a>.</p></div>
+</section>
+{% endblock %}

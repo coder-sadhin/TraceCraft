@@ -212,7 +212,63 @@ Reproduce: `python manage.py label_evaluate --samples 5` (≈ 8 min) or *Admin �
 
 ---
 
-## 10. Limitations & future work
+## 10. Certified product images
+
+The same invisible-encoding technology also protects **product photos**, the most common raw
+material for online scams (a real photo reused to sell a fake).
+
+| Piece | Behaviour |
+|---|---|
+| **Display copy** | Every uploaded photo (≥ 256 px) automatically gets an invisible certificate (`98…` code) in the copy shown on the website. The seller's original file is never modified. |
+| **Personal download** | *Download certified photo* creates a copy whose code identifies the downloader (member or visitor) and the time. It is reused for 24 h per person and photo, rate-limited (30/h anonymous, 120/h members), and carries EXIF provenance with a verify link. |
+| **Verify any image** | `/verify/image/` (and `POST /api/images/verify/`) finds which listing photo the image shows, reads the certificate and detects edited regions. |
+
+**Pipeline** — `labels/watermark/imagemark.py`, `labels/image_index.py`, `labels/image_services.py`
+
+1. **Encode:** the 512² keyed cell pattern is resized to the photo's own size and added to its Cb
+   channel with texture masking (strength 6, PSNR ≈ 44 dB). A separate derived key keeps photo and
+   label codes independent.
+2. **Find candidates:** a FLANN index of every original photo's SIFT descriptors (votes), plus
+   outline-thumbnail similarity for whole-image copies of texture-less photos. Features are cached
+   on disk and the index rebuilds automatically when photos change.
+3. **Match:** MAGSAC homography (crops, screenshots, phone photos) **or** a whole-image alignment
+   (scale + flat-border trimming + ECC affine refinement). Each match must pass a **colour test**, so
+   look-alike photos in different colours are rejected.
+4. **Edit detection:** colour-calibrated, high-passed luminance and chroma differences far above the
+   noise level form *edited regions* (heat-map). Edited regions are replaced by the original
+   before decoding, so a pasted sticker does not destroy the code.
+5. **Decide:** the top 3 matches are decoded, and **a decoded code wins**. It names the exact certificate
+   even between visually identical photos, and integrity is re-checked against that photo.
+
+| Verdict | Meaning |
+|---|---|
+| ✅ Certified | official photo, unchanged; shows the listing and who it was shared by |
+| ✏️ Edited copy | official photo with changed regions (highlighted) |
+| ⚠️ Uncertified copy | matches a listing photo but carries no certificate (not from the website) |
+| ❓ Unknown certificate | a code that was never issued |
+| ❌ Not a TraceCraft photo | no listing photo matches |
+| 🔄 Error | image too small to analyse |
+
+**Measured robustness** (8 product photos, 18 scenarios each, strength 6):
+
+| Scenario | Result |
+|---|---|
+| Download, resize 50% + JPEG 70, 12% crop, screenshot with borders, social media 1080 px JPEG 60 | 8/8 decoded, no false edits |
+| Phone photo of a screen | 7/8 (fails only on a completely texture-less render) |
+| Sticker / text pasted on (≈ 7% of image) | edit detected 8/8, code still read 8/8 |
+| Unrelated images | 0 false codes in 264 trials |
+
+**Safety properties:** a code is only accepted after Reed-Solomon and CRC checks and must exist in the
+certificate registry. Certificates keep a product snapshot and the original's path, so they still
+verify after a photo or listing is removed. Downloader identity is shown only to the potter, the
+owner and admins.
+
+**Limitations:** heavily cropped *and* texture-less photos cannot be located, and two genuinely
+identical photos without a certificate cannot be told apart (the result says so).
+
+---
+
+## 11. Limitations & future work
 
 * **Perfect copies:** a high-quality colour photocopy also copies the hidden code. This is mitigated by scan monitoring, revocation and the ownership record; a fragile second layer (copy-detection pattern) would be the next step.
 * **Simulation vs reality:** real printers and phones should be measured with the calibration sheet and the Decoder lab.
@@ -221,7 +277,7 @@ Reproduce: `python manage.py label_evaluate --samples 5` (≈ 8 min) or *Admin �
 
 ---
 
-## 11. Reproducing
+## 12. Reproducing
 
 ```bash
 python manage.py label_codec encode 123456789012 label.png       # encode

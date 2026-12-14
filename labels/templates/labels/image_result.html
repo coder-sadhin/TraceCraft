@@ -1,0 +1,107 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}{{ check.get_status_display }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    {% with s=check.status %}
+    <div class="relative overflow-hidden rounded-[2rem] p-8 sm:p-10 text-white shadow-xl
+        {% if s == 'certified' %}bg-linear-to-br from-emerald-500 to-teal-700{% elif s == 'edited' %}bg-linear-to-br from-orange-500 to-red-700{% elif s == 'uncertified' %}bg-linear-to-br from-amber-500 to-orange-700{% elif s == 'error' %}bg-linear-to-br from-slate-500 to-slate-800{% else %}bg-linear-to-br from-rose-500 to-red-700{% endif %}">
+        <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-white/10"></div>
+        <div class="relative flex flex-col sm:flex-row sm:items-center gap-6">
+            <span class="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center text-4xl shrink-0 ring-8 ring-white/10">
+                <i class="fas {% if s == 'certified' %}fa-check{% elif s == 'edited' %}fa-pen-to-square{% elif s == 'uncertified' %}fa-triangle-exclamation{% elif s == 'error' %}fa-image{% else %}fa-xmark{% endif %}"></i>
+            </span>
+            <div class="flex-1">
+                <p class="text-xs uppercase tracking-[0.2em] text-white/75">Photo verification</p>
+                <h1 class="text-4xl sm:text-5xl font-semibold mt-1">{{ check.get_status_display }}</h1>
+                <p class="mt-2 text-white/90">
+                    {% if s == 'certified' %}An official TraceCraft photo, shared by {{ cert.public_source }} — unchanged.
+                    {% elif s == 'edited' %}Based on an official TraceCraft photo, but about {{ check.edited_fraction|mul:100|floatformat:1 }}% of the image was changed.
+                    {% elif s == 'uncertified' %}It matches a TraceCraft listing photo but carries no certificate — it was not taken from our website (e.g. re-uploaded or heavily re-processed).
+                    {% elif s == 'unknown_code' %}A hidden code was found but it was never issued by TraceCraft.
+                    {% elif s == 'error' %}The image is too small to analyse — please upload a larger copy.
+                    {% else %}We could not find this photo in any TraceCraft listing.{% endif %}
+                </p>
+            </div>
+        </div>
+        <div class="relative grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8 text-sm">
+            <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Certificate</p><p class="mono text-sm sm:text-base font-semibold mt-1 whitespace-nowrap">{% if check.decoded_code %}{{ check.decoded_code|slice:":4" }} {{ check.decoded_code|slice:"4:8" }} {{ check.decoded_code|slice:"8:" }}{% else %}none{% endif %}</p></div>
+            <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Edited area</p><p class="text-base sm:text-lg font-semibold mt-1">{{ check.edited_fraction|mul:100|floatformat:1 }}%</p></div>
+            <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Photo covered</p><p class="text-base sm:text-lg font-semibold mt-1">{% if check.coverage %}{{ check.coverage|mul:100|floatformat:0 }}%{% else %}—{% endif %}</p></div>
+            <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Checked in</p><p class="text-base sm:text-lg font-semibold mt-1">{{ check.elapsed_ms }} ms</p></div>
+        </div>
+    </div>
+    {% endwith %}
+
+    {% if official %}
+    <div class="card p-6 mt-6" x-data="{ view: '{% if check.overlay %}edits{% else %}yours{% endif %}' }">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="font-sans font-semibold text-gray-900">Your image vs. the official photo</h2>
+            {% if check.overlay %}
+            <div class="inline-flex p-1 rounded-full bg-gray-100 text-xs font-semibold">
+                <button type="button" @click="view='edits'" :class="view==='edits' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="px-3 py-1.5 rounded-full">Edited areas</button>
+                <button type="button" @click="view='yours'" :class="view==='yours' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="px-3 py-1.5 rounded-full">Your image</button>
+            </div>
+            {% endif %}
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+            <figure>
+                <div class="aspect-square rounded-2xl overflow-hidden bg-gray-100">
+                    {% if check.overlay %}<img x-show="view==='edits'" src="{{ check.overlay.url }}" class="w-full h-full object-contain" alt="Edited areas">{% endif %}
+                    <img x-show="view==='yours'" {% if check.overlay %}x-cloak{% endif %} src="{{ check.image.url }}" class="w-full h-full object-contain" alt="Uploaded image">
+                </div>
+                <figcaption class="text-xs text-center text-gray-500 mt-2">{% if check.overlay %}<span x-show="view==='edits'">Changed regions in red</span><span x-show="view==='yours'" x-cloak>Uploaded image</span>{% else %}Uploaded image{% endif %}</figcaption>
+            </figure>
+            <figure>
+                <div class="aspect-square rounded-2xl overflow-hidden bg-gray-100">{% if official.encoded_file %}<img src="{{ official.encoded_file.url }}" class="w-full h-full object-contain" alt="Official photo">{% endif %}</div>
+                <figcaption class="text-xs text-center text-gray-500 mt-2">Official TraceCraft photo</figcaption>
+            </figure>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if cert %}
+    <div class="card p-6 mt-6">
+        <h2 class="font-sans font-semibold text-gray-900 mb-4"><i class="fas fa-certificate text-indigo-600 mr-2"></i>Certificate</h2>
+        <dl class="grid sm:grid-cols-3 gap-4 text-sm">
+            <div><dt class="text-gray-500">Type</dt><dd class="font-semibold">{{ cert.get_kind_display }}</dd></div>
+            <div><dt class="text-gray-500">Shared by</dt><dd class="font-semibold">{{ cert.public_source|capfirst }}</dd></div>
+            <div><dt class="text-gray-500">Issued</dt><dd class="font-semibold">{{ cert.created_at|date:"M j, Y H:i" }}</dd></div>
+            {% if show_private and cert.kind == 'download' %}
+            <div class="sm:col-span-3 rounded-2xl bg-indigo-50 p-4 text-indigo-900"><i class="fas fa-user-shield mr-1"></i><strong>Visible to you only:</strong> downloaded by {% if cert.downloaded_by %}{{ cert.downloaded_by.display_name }} ({{ cert.downloaded_by.email }}){% else %}a visitor{% endif %}{% if cert.ip_address %} · network {{ cert.ip_address }}{% endif %} · {{ cert.download_count }} download{{ cert.download_count|pluralize }}.</div>
+            {% endif %}
+        </dl>
+    </div>
+    {% endif %}
+
+    {% if product and product_visible %}
+    <div class="card overflow-hidden mt-6 grid sm:grid-cols-[13rem_1fr]">
+        {% if product.main_image %}<img src="{{ product.main_image }}" alt="{{ product.name }}" class="w-full h-full object-cover aspect-square sm:aspect-auto">{% endif %}
+        <div class="p-6">
+            <p class="eyebrow">{{ product.category.name|default:"Ceramic" }}</p>
+            <h2 class="text-3xl font-semibold text-gray-900 mt-1">{{ product.name }}</h2>
+            <p class="text-gray-600 mt-1">by {{ product.creator.profile.name|default:product.creator.display_name }} · <span class="mono text-sm">{{ product.unique_code }}</span></p>
+            <p class="text-sm mt-3">{% if product.is_listed %}<span class="badge bg-emerald-100 text-emerald-700">Listed for sale · ¥{{ product.current_price|yen|cut:".00" }}</span>{% else %}<span class="badge bg-gray-100 text-gray-600">{{ product.get_status_display }}</span>{% endif %}
+                <span class="text-gray-500 ml-2">Only buy this piece through its official listing.</span></p>
+            <div class="flex flex-wrap gap-2 mt-5">
+                <a href="{{ product.get_absolute_url }}" class="btn-dark text-sm"><i class="fas fa-store"></i> Official listing</a>
+                <a href="{{ product.get_trace_url }}" class="btn-secondary text-sm"><i class="fas fa-route"></i> Provenance</a>
+            </div>
+        </div>
+    </div>
+    {% elif product %}
+    <div class="card p-6 mt-6 text-sm text-gray-600"><i class="fas fa-eye-slash mr-2 text-gray-400"></i>This photo belongs to a TraceCraft piece that is not publicly listed{% if cert %} ({{ cert.product_name }}){% endif %}.</div>
+    {% elif cert %}
+    <div class="card p-6 mt-6 text-sm text-gray-600"><i class="fas fa-box-archive mr-2 text-gray-400"></i>Certified photo of <strong>{{ cert.product_name }}</strong> ({{ cert.product_code }}) — that listing has since been removed.</div>
+    {% endif %}
+
+    {% if also %}
+    <div class="card p-5 mt-6 border-amber-200 bg-amber-50 text-sm text-amber-900"><i class="fas fa-clone mr-2"></i>This photo also looks identical to: {% for p in also %}<a href="{{ p.get_absolute_url }}" class="font-semibold underline">{{ p.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. Without a certificate we cannot tell them apart.</div>
+    {% endif %}
+
+    <div class="flex flex-wrap gap-3 mt-8">
+        <a href="{% url 'labels:verify_image' %}" class="btn-primary"><i class="fas fa-magnifying-glass"></i> Check another photo</a>
+        <a href="{% url 'labels:verify' %}" class="btn-secondary"><i class="fas fa-shield-halved"></i> Verify a physical label</a>
+    </div>
+</div>
+{% endblock %}

@@ -29,6 +29,7 @@
 [**Quick start**](#-quick-start) ·
 [**Features**](#-features) ·
 [**Invisible labels**](#-invisible-anti-counterfeit-labels) ·
+[**Certified photos**](#-certified-product-photos) ·
 [**Blockchain**](#-blockchain) ·
 [**Evaluation**](#-evaluation-results) ·
 [**API**](#-rest-api) ·
@@ -233,6 +234,49 @@ flowchart LR
 
 ---
 
+## 🖼️ Certified product photos
+
+Scammers love reusing real product photos to sell fakes. **Every photo on TraceCraft carries an
+invisible certificate** too, and **anyone can check any image**.
+
+<div align="center">
+<img src="docs/screenshots/image_result.jpg" alt="Edited copy detected" width="80%" />
+</div>
+
+```mermaid
+flowchart LR
+    U["📤 Seller uploads photo"] --> C["🔏 Certified display copy<br/>(original untouched)"]
+    C --> D["⬇️ Anyone downloads a<br/>personal certified copy"]
+    D --> S["🌐 Shared on social media,<br/>ads, chats…"]
+    S --> V["🔍 /verify/image/"]
+    V --> R{"Verdict"}
+    R -->|code + unchanged| OK["✅ Certified · listing + source"]
+    R -->|regions changed| ED["✏️ Edited copy · heat-map"]
+    R -->|matches, no code| UC["⚠️ Uncertified copy"]
+    R -->|no match| NF["❌ Not a TraceCraft photo"]
+```
+
+| | |
+| --- | --- |
+| 🔏 **Automatic** | Every uploaded photo ≥ 256 px is certified on upload; the seller's original is never modified |
+| ⬇️ **Personal downloads** | *Download certified photo* on every product page: each copy's code records **who** downloaded it and **when** (EXIF provenance included). The potter, owner and admins can download **all photos as a ZIP**. |
+| 🔍 **Verify anything** | Survives resizing, JPEG, crops, screenshots and social-media recompression. **Detects edited regions** (price tags, stickers) and still reads the code. |
+| 🛡️ **Safe** | Separate `98…` code namespace and key, look-alike protection (colour test + the code decides), downloader identity private, rate-limited downloads, certificates survive deleted photos and listings |
+| 🧑‍💼 **Admin** | *Security labels → Certified images*: coverage, downloads, checks, flagged edits, one-click back-fill (`python manage.py certify_images`) |
+
+| Scenario (8 photos each) | Result |
+| --- | :-: |
+| Download · resize + JPEG 70 · 12% crop · padded screenshot · social media 1080 px | **8/8** |
+| Sticker pasted on the photo | edit found **8/8**, code read **8/8** |
+| Unrelated images | **0** false codes / 264 |
+
+```bash
+curl -F "image=@found_online.jpg" http://127.0.0.1:8000/api/images/verify/
+# → {"status": "edited", "code": "98…", "edited_regions": [...], "product": {...}}
+```
+
+---
+
 ## 📈 Evaluation results
 
 Simulated print → paper → phone channel (printer tone, ink cross-talk, dot gain, paper grain, camera
@@ -359,6 +403,7 @@ curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/lab
 | `python manage.py label_codec decode photo.jpg` | Decode any photo |
 | `python manage.py label_codec benchmark --n 40` | Quick robustness benchmark |
 | `python manage.py label_evaluate` | Full evaluation → `docs/evaluation/` |
+| `python manage.py certify_images` | Certify photos uploaded before the feature |
 | `python manage.py test` | 51 automated tests |
 
 ---
@@ -375,6 +420,7 @@ TraceCraft/
 ├── panel/                 🧑‍💼 admin panel (/admin/)
 ├── labels/                🛡️ invisible security labels
 │   ├── watermark/         🧬 codec library (framework-independent)
+│   │   ├── imagemark.py   ·  certified product photos (any size), matching, edit detection
 │   │   ├── codec.py       ·  code → CRC + Reed-Solomon → scrambled bits
 │   │   ├── embed.py       ·  encoder (Cb-channel spread pattern, perceptual mask)
 │   │   ├── locate.py      ·  SIFT + RANSAC + ECC localisation
@@ -383,6 +429,8 @@ TraceCraft/
 │   │   └── metrics.py     ·  PSNR, SSIM, ΔE
 │   ├── design/            🎨 emblem generator, logo preparation & scoring
 │   ├── services.py        ·  issue / verify / calibration
+│   ├── image_services.py  ·  certify / download / verify product photos
+│   ├── image_index.py     ·  fast photo lookup (FLANN + thumbnails)
 │   ├── evaluation.py      ·  robustness & invisibility study
 │   └── views.py, admin_views.py
 ├── dashboard/             📊 personal dashboard

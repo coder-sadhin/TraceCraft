@@ -164,7 +164,8 @@ class Product(models.Model):
 
     @property
     def image_urls(self):
-        return [img.image.url for img in self.images.all() if img.image]
+        """Public image URLs: the invisibly certified display copy when available."""
+        return [img.display_url for img in self.images.all() if img.image]
 
     @property
     def main_image(self):
@@ -194,7 +195,9 @@ class Product(models.Model):
 
 class ProductImage(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='images')
-    image = models.ImageField(upload_to='products/')
+    image = models.ImageField(upload_to='products/')  # the seller's original, never modified
+    # copy shown on the site, carrying an invisible certificate (see labels.image_services)
+    display_image = models.ImageField(upload_to='products/certified/', null=True, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
@@ -202,6 +205,10 @@ class ProductImage(models.Model):
 
     def __str__(self):
         return f'Image {self.position} of {self.product.unique_code}'
+
+    @property
+    def display_url(self):
+        return self.display_image.url if self.display_image else self.image.url
 
 
 class OwnershipTransfer(models.Model):

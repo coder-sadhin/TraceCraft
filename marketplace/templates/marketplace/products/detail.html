@@ -18,20 +18,31 @@
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10">
     <!-- GALLERY -->
-    <div class="lg:col-span-7" x-data="{ active: '{{ product.main_image }}' }">
-        <div class="relative aspect-square rounded-[2rem] overflow-hidden bg-gray-100">
-            {% if product.main_image %}<img :src="active" src="{{ product.main_image }}" alt="{{ product.name }}" class="w-full h-full object-cover">
+    <div class="lg:col-span-7" x-data="{ i: 0, photos: [{% for g in gallery %}{ url: '{{ g.url }}', dl: '{% url 'labels:download_image' product.unique_code g.id %}', cert: {{ g.certified|yesno:'true,false' }} }{% if not forloop.last %}, {% endif %}{% endfor %}] }">
+        <div class="relative aspect-square rounded-[2rem] overflow-hidden bg-gray-100 group">
+            {% if gallery %}<img :src="photos[i].url" src="{{ gallery.0.url }}" alt="{{ product.name }}" class="w-full h-full object-cover">
             {% else %}<div class="w-full h-full flex items-center justify-center text-gray-300"><i class="fas fa-image text-7xl"></i></div>{% endif %}
             <div class="absolute top-4 left-4 flex flex-wrap gap-2">
                 {% if security_label %}<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-gray-900/85 text-white backdrop-blur"><i class="fas fa-shield-halved"></i> Invisible security label</span>{% endif %}
                 {% if chain_token.is_minted %}<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/90 text-purple-700 backdrop-blur"><i class="fas fa-link"></i> Token #{{ chain_token.token_id }}</span>{% endif %}
             </div>
+            {% if gallery %}
+            <a :href="photos[i].dl" href="{% url 'labels:download_image' product.unique_code gallery.0.id %}" class="absolute bottom-4 right-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-sm font-semibold text-gray-900 shadow-lg hover:bg-white transition" title="Download a certified copy of this photo">
+                <i class="fas fa-download"></i> <span x-text="photos[i].cert ? 'Certified photo' : 'Download photo'">Certified photo</span>
+            </a>
+            {% endif %}
         </div>
-        {% if product.image_urls|length > 1 %}
+        {% if gallery|length > 1 %}
         <div class="grid grid-cols-5 gap-3 mt-3">
-            {% for url in product.image_urls %}
-            <button type="button" @click="active = '{{ url }}'" :class="active === '{{ url }}' ? 'ring-2 ring-gray-900 ring-offset-2' : 'opacity-75 hover:opacity-100'" class="aspect-square rounded-2xl overflow-hidden bg-gray-100 transition"><img src="{{ url }}" alt="" class="w-full h-full object-cover"></button>
+            {% for g in gallery %}
+            <button type="button" @click="i = {{ forloop.counter0 }}" :class="i === {{ forloop.counter0 }} ? 'ring-2 ring-gray-900 ring-offset-2' : 'opacity-75 hover:opacity-100'" class="aspect-square rounded-2xl overflow-hidden bg-gray-100 transition"><img src="{{ g.url }}" alt="" class="w-full h-full object-cover"></button>
             {% endfor %}
+        </div>
+        {% endif %}
+        {% if gallery %}
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white border border-gray-200/70 px-4 py-3 text-sm">
+            <p class="text-gray-600"><i class="fas fa-certificate text-indigo-600 mr-1.5"></i>Every photo carries an invisible certificate. Seen it elsewhere? <a href="{% url 'labels:verify_image' %}" class="font-semibold text-indigo-600 hover:underline">Check a photo</a></p>
+            {% if is_owner or is_creator or request.user.is_admin %}<a href="{% url 'labels:download_all_images' product.unique_code %}" class="text-sm font-semibold text-gray-900 hover:underline"><i class="fas fa-file-zipper mr-1"></i>All photos (ZIP)</a>{% endif %}
         </div>
         {% endif %}
     </div>

@@ -1,0 +1,166 @@
+"""Certified product images: download, verify, admin overview, API."""
+
+import io
+import logging
+import zipfile
+
+from django.contrib import messages
+from django.db.models import Count
+from django.http import FileResponse, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from labels import image_services
+from labels.models import ImageCertificate, ImageCheck
+from labels.views import can_manage, readable_images, valid_photo
+from marketplace.models import Product, ProductImage
+from panel.views import admin_required
+
+logger = logging.getLogger(__name__)
+
+
+def _visible(user, product):
+    return product.is_approved or (user.is_authenticated and (user.is_admin or user.pk in (
+        product.creator_id, product.current_owner_id)))  # fmt: skip
+
+
+# ------------------------------------------------------------------ downloads
+def download_image(request, product_code, image_id):
+    product = get_object_or_404(Product, unique_code=product_code)
+    pi = get_object_or_404(ProductImage, pk=image_id, product=product)
+    if not _visible(request.user, product):
+        messages.error(request, 'This piece is not available.')
+        return redirect('products:browse')
+    try:
+        cert = image_services.download_certificate(pi, request)
+    except image_services.RateLimited as exc:
+        messages.error(request, str(exc))
+        return redirect(product)
+    except Exception:
+        logger.exception('certified download failed')
+        messages.error(request, 'Could not prepare the image right now. Please try again.')
+        return redirect(product)
+    if cert is None:  # too small to certify: give the photo as it is
+        return FileResponse(pi.image.open('rb'), as_attachment=True,
+                            filename=f'{product.unique_code}-{pi.position + 1}.jpg')  # fmt: skip
+    return FileResponse(cert.encoded_file.open('rb'), as_attachment=True, content_type='image/jpeg',
+                        filename=f'{product.unique_code}-{pi.position + 1}-certified.jpg')  # fmt: skip
+
+
+def download_all(request, product_code):
+    """ZIP of personal certified copies of every photo (owner, creator or admin)."""
+    product = get_object_or_404(Product, unique_code=product_code)
+    user = request.user
+    if not (can_manage(user, product) or (user.is_authenticated and user.pk == product.creator_id)):
+        messages.error(request, 'Only the potter, the owner or an admin can download all photos at once.')
+        return redirect(product)
+    buf = io.BytesIO()
+    try:
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as zf:
+            for pi in product.images.all():
+                cert = image_services.download_certificate(pi, request)
+                f = cert.encoded_file if cert else pi.image
+                with f.open('rb') as fh:
+                    zf.writestr(
+                        f'{product.unique_code}-{pi.position + 1}{"-certified" if cert else ""}.jpg', fh.read()
+                    )
+            readme = (
+                'These photos carry invisible TraceCraft certificates.\n'
+                'Anyone can check a copy at /verify/image/ on the TraceCraft website.\n'
+            )
+            zf.writestr('README.txt', readme)
+    except image_services.RateLimited as exc:
+        messages.error(request, str(exc))
+        return redirect(product)
+    resp = HttpResponse(buf.getvalue(), content_type='application/zip')
+    resp['Content-Disposition'] = f'attachment; filename={product.unique_code}-certified-photos.zip'
+    return resp
+
+
+# ------------------------------------------------------------------ verification
+def verify_image(request):
+    if request.method == 'POST':
+        f = request.FILES.get('image')
+        if not valid_photo(f):
+            messages.error(request, 'Please upload an image (JPG, PNG, WEBP) up to 15 MB.')
+            return redirect('labels:verify_image')
+        if not readable_images([f]):
+            messages.error(request, 'That file is not a readable image.')
+            return redirect('labels:verify_image')
+        try:
+            check = image_services.check_image(f, request, source='web')
+        except Exception:
+            logger.exception('image check failed')
+            messages.error(request, 'Something went wrong while checking the image. Please try again.')
+            return redirect('labels:verify_image')
+        return redirect(check)
+    return render(request, 'labels/verify_image.html', {
+        'certified_count': ImageCertificate.objects.filter(kind=ImageCertificate.KIND_DISPLAY).count(),
+    })  # fmt: skip
+
+
+def image_result(request, check_id):
+    check = get_object_or_404(
+        ImageCheck.objects.select_related(
+            'certificate__downloaded_by', 'product__creator__profile', 'product__category'
+        ),
+        pk=check_id,
+    )
+    product = check.product
+    cert = check.certificate
+    show_private = bool(product and request.user.is_authenticated and (
+        request.user.is_admin or request.user.pk in (product.creator_id, product.current_owner_id)))  # fmt: skip
+    official = None
+    if check.matched_reference:
+        official = ImageCertificate.objects.filter(reference_name=check.matched_reference,
+                                                   kind=ImageCertificate.KIND_DISPLAY).first()  # fmt: skip
+    also = Product.objects.filter(unique_code__in=check.also_matches, is_approved=True)
+    return render(request, 'labels/image_result.html', {
+        'check': check, 'product': product, 'cert': cert, 'official': official, 'also': also,
+        'show_private': show_private, 'product_visible': bool(product and _visible(request.user, product)),
+    })  # fmt: skip
+
+
+@csrf_exempt
+@require_POST
+def api_verify_image(request):
+    f = request.FILES.get('image')
+    if not valid_photo(f):
+        return JsonResponse({'status': 'error', 'error_code': 'NO_IMAGE', 'message': 'Send an image as "image".'},
+                            status=400)  # fmt: skip
+    if not readable_images([f]):
+        return JsonResponse({'status': 'error', 'error_code': 'INVALID_IMAGE',
+                             'message': 'The uploaded file is not a readable image.'}, status=400)  # fmt: skip
+    check = image_services.check_image(f, request, source='api')
+    p = check.product
+    return JsonResponse({
+        'check_id': str(check.pk), 'status': check.status, 'status_label': check.get_status_display(),
+        'code': check.decoded_code or None, 'error_code': check.error_code or None,
+        'edited_fraction': check.edited_fraction, 'edited_regions': check.regions,
+        'source': check.certificate.public_source() if check.certificate else None,
+        'product': {'code': p.unique_code, 'name': p.name, 'url': request.build_absolute_uri(p.get_absolute_url()),
+                    'trace_url': request.build_absolute_uri(p.get_trace_url())} if p and p.is_approved else None,
+        'result_url': request.build_absolute_uri(check.get_absolute_url()),
+    })  # fmt: skip
+
+
+# ------------------------------------------------------------------ admin
+@admin_required
+def admin_images(request):
+    if request.method == 'POST' and request.POST.get('action') == 'certify':
+        done = image_services.certify_missing()
+        messages.success(request, f'{done} photo{"s" if done != 1 else ""} certified.')
+        return redirect('labels:admin_images')
+    checks = ImageCheck.objects.select_related('product', 'certificate')
+    total_images = ProductImage.objects.count()
+    certified = ProductImage.objects.exclude(display_image='').exclude(display_image__isnull=True).count()
+    return render(request, 'labels/admin_images.html', {
+        'total_images': total_images, 'certified': certified, 'missing': total_images - certified,
+        'downloads': ImageCertificate.objects.filter(kind=ImageCertificate.KIND_DOWNLOAD).count(),
+        'summary': dict(checks.values_list('status').annotate(c=Count('pk'))), 'total_checks': checks.count(),
+        'recent_checks': checks[:15],
+        'recent_downloads': ImageCertificate.objects.filter(kind=ImageCertificate.KIND_DOWNLOAD)
+        .select_related('downloaded_by', 'product')[:15],
+        'flagged': checks.filter(status__in=[ImageCheck.STATUS_EDITED, ImageCheck.STATUS_UNKNOWN])[:8],
+    })  # fmt: skip

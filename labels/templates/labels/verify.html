@@ -5,7 +5,8 @@
 <section class="sand-bg border-b border-gray-200/70">
 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid lg:grid-cols-2 gap-12 items-center">
     <div>
-        <span class="chip"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Free · no app needed</span>
+        {% include "labels/_verify_tabs.html" %}
+        <div><span class="chip"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Free · no app needed</span></div>
         <h1 class="text-5xl sm:text-6xl font-semibold text-gray-900 mt-5 leading-[1.05]">Is your piece <em class="not-italic text-indigo-600">genuine?</em></h1>
         <p class="text-gray-600 mt-5 text-lg leading-relaxed">Photograph the TraceCraft emblem on your ceramic. We read the code hidden <strong class="text-gray-900">invisibly</strong> in its colours and check it against the item's blockchain record.</p>
         <div class="mt-8 grid grid-cols-3 gap-2 sm:gap-3">

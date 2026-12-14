@@ -1,6 +1,6 @@
 from django.urls import path
 
-from labels import admin_views, views
+from labels import admin_views, image_views, views
 
 app_name = 'labels'
 
@@ -8,6 +8,14 @@ urlpatterns = [
     # public verification
     path('verify/', views.verify, name='verify'),
     path('verify/result/<uuid:scan_id>/', views.verify_result, name='verify_result'),
+    path('verify/image/', image_views.verify_image, name='verify_image'),
+    path('verify/image/result/<uuid:check_id>/', image_views.image_result, name='image_result'),
+    path(
+        'products/<str:product_code>/photos/<int:image_id>/download/',
+        image_views.download_image,
+        name='download_image',
+    ),
+    path('products/<str:product_code>/photos/download-all/', image_views.download_all, name='download_all_images'),
     # label studio (sellers)
     path('labels/', views.studio, name='studio'),
     path('labels/issue/<str:product_code>/', views.issue, name='issue'),
@@ -28,6 +36,7 @@ urlpatterns = [
     path('admin/labels/calibration/apply/', admin_views.calibration_apply, name='calibration_apply'),
     path('admin/labels/lab/', admin_views.lab, name='lab'),
     path('admin/labels/lab/<str:kind>.png', admin_views.lab_image, name='lab_image'),
+    path('admin/labels/images/', image_views.admin_images, name='admin_images'),
     path('admin/labels/evaluation/', admin_views.evaluation_page, name='evaluation'),
     path('admin/labels/evaluation/start/', admin_views.evaluation_start, name='evaluation_start'),
     path('admin/labels/evaluation/<int:pk>/status/', admin_views.evaluation_status, name='evaluation_status'),
@@ -35,4 +44,5 @@ urlpatterns = [
     # JSON API
     path('api/labels/decode/', views.api_decode, name='api_decode'),
     path('api/labels/verify/', views.api_verify, name='api_verify'),
+    path('api/images/verify/', image_views.api_verify_image, name='api_verify_image'),
 ]
