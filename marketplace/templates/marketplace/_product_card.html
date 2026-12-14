@@ -1,0 +1,30 @@
+{% load market %}
+<a href="{{ product.get_absolute_url }}" class="group block">
+    <div class="relative aspect-[4/5] rounded-3xl overflow-hidden bg-gray-100">
+        {% with imgs=product.image_urls %}
+        {% if imgs %}
+        <img src="{{ imgs.0 }}" alt="{{ product.name }}" loading="lazy" class="absolute inset-0 w-full h-full object-cover transition duration-500 group-hover:scale-105 {% if imgs|length > 1 %}group-hover:opacity-0{% endif %}">
+        {% if imgs|length > 1 %}<img src="{{ imgs.1 }}" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover opacity-0 transition duration-500 group-hover:opacity-100 group-hover:scale-105">{% endif %}
+        {% else %}
+        <div class="absolute inset-0 flex items-center justify-center text-gray-300"><i class="fas fa-image text-4xl"></i></div>
+        {% endif %}
+        {% endwith %}
+        <div class="absolute top-3 left-3 right-3 flex justify-between items-start gap-2">
+            <div class="flex flex-col gap-1.5 items-start">
+                {% if product.has_label %}<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-900/85 text-white backdrop-blur"><i class="fas fa-shield-halved"></i> Security label</span>{% endif %}
+                {% if product.is_minted %}<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/90 text-purple-700 backdrop-blur"><i class="fas fa-link"></i> On-chain</span>{% endif %}
+            </div>
+            {% if product.status == 'sold' or not product.is_listed %}<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/90 text-gray-700">{% if product.status == 'sold' %}Sold{% else %}Not for sale{% endif %}</span>{% endif %}
+        </div>
+        <div class="absolute inset-x-3 bottom-3 translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition duration-300">
+            <span class="flex items-center justify-center gap-2 w-full py-2.5 rounded-full bg-white/95 text-sm font-semibold text-gray-900 shadow">View piece <i class="fas fa-arrow-right text-xs"></i></span>
+        </div>
+    </div>
+    <div class="pt-3 px-1">
+        <div class="flex items-start justify-between gap-3">
+            <h3 class="font-sans font-semibold text-gray-900 leading-snug line-clamp-1">{{ product.name }}</h3>
+            <span class="font-semibold text-gray-900 whitespace-nowrap">¥{{ product.current_price|yen|cut:".00" }}</span>
+        </div>
+        <p class="text-sm text-gray-500 mt-0.5 line-clamp-1">{{ product.creator.profile.name|default:product.creator.display_name }}{% if product.location %} · {{ product.location }}{% endif %}</p>
+    </div>
+</a>

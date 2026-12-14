@@ -1,0 +1,60 @@
+{% extends "panel/base.html" %}
+{% load static %}
+{% block panel_title %}Decoder lab{% endblock %}
+{% block panel %}
+<div class="mb-6"><h1 class="text-3xl font-semibold text-gray-900">Decoder lab</h1>
+    <p class="text-sm text-gray-500">Test the encoder and decoder directly. Lab scans don't count towards label statistics.</p></div>
+<div class="grid xl:grid-cols-2 gap-6">
+    <form method="post" class="card p-6 space-y-4">{% csrf_token %}<input type="hidden" name="mode" value="encode">
+        <h2 class="font-sans font-semibold text-gray-900"><i class="fas fa-eye-slash text-indigo-600 mr-2"></i>1 · Encoder</h2>
+        <div class="grid sm:grid-cols-2 gap-3">
+            <div><label class="form-label">{{ code_digits }}-digit code</label><input name="code" value="{{ encoded_code|default:'123456789012' }}" maxlength="{{ code_digits }}" class="input mono"></div>
+            <div><label class="form-label">Strength (default {{ design.strength }})</label><input name="strength" type="number" step="0.5" min="1" max="15" value="{{ strength|default:design.strength }}" class="input"></div>
+        </div>
+        <button class="btn-primary">Encode</button>
+        {% if quality %}
+        <div class="grid grid-cols-3 gap-3">
+            <figure><img src="{% static 'logo/label-original.png' %}" class="rounded-xl w-full" alt=""><figcaption class="text-xs text-center text-gray-500 mt-1">Original</figcaption></figure>
+            <figure><img src="{% url 'labels:lab_image' 'encoded' %}?t={% now 'U' %}" class="rounded-xl w-full" alt=""><figcaption class="text-xs text-center text-gray-500 mt-1">Encoded</figcaption></figure>
+            <figure><img src="{% url 'labels:lab_image' 'diff' %}?t={% now 'U' %}" class="rounded-xl w-full" alt=""><figcaption class="text-xs text-center text-gray-500 mt-1">Difference ×12</figcaption></figure>
+        </div>
+        <div class="grid grid-cols-4 gap-2 text-center text-sm">
+            <div class="bg-gray-50 rounded-xl p-2"><p class="text-xs text-gray-500">PSNR</p><p class="font-semibold">{{ quality.psnr }} dB</p></div>
+            <div class="bg-gray-50 rounded-xl p-2"><p class="text-xs text-gray-500">SSIM</p><p class="font-semibold">{{ quality.ssim }}</p></div>
+            <div class="bg-gray-50 rounded-xl p-2"><p class="text-xs text-gray-500">ΔE mean</p><p class="font-semibold">{{ quality.delta_e_mean }}</p></div>
+            <div class="bg-gray-50 rounded-xl p-2"><p class="text-xs text-gray-500">ΔE p99</p><p class="font-semibold">{{ quality.delta_e_p99 }}</p></div>
+        </div>
+        <a href="{% url 'labels:lab_image' 'encoded' %}?download=1" class="btn-secondary text-sm"><i class="fas fa-download"></i> Download encoded PNG (300 DPI)</a>
+        {% endif %}
+    </form>
+
+    <form method="post" enctype="multipart/form-data" class="card p-6 space-y-4" x-data="{ name: '' }">{% csrf_token %}<input type="hidden" name="mode" value="decode">
+        <h2 class="font-sans font-semibold text-gray-900"><i class="fas fa-magnifying-glass text-indigo-600 mr-2"></i>2 · Decoder test</h2>
+        <label class="block border-2 border-dashed border-gray-300 rounded-2xl p-6 text-center cursor-pointer hover:border-indigo-400">
+            <i class="fas fa-camera text-2xl text-gray-400"></i><p class="text-sm text-gray-600 mt-1" x-text="name || 'Phone photo of a printed label'"></p>
+            <input type="file" name="photo" accept="image/*" class="hidden" required @change="name = $event.target.files[0]?.name || ''">
+        </label>
+        <div><label class="form-label">Expected code (optional, for accuracy stats)</label><input name="expected" maxlength="{{ code_digits }}" class="input mono" placeholder="leave empty for an unencoded label"></div>
+        <button class="btn-dark">Decode</button>
+        {% if scan %}
+        <div class="rounded-2xl p-4 {% if scan.decoder_status == 'ok' %}bg-emerald-50{% elif scan.decoder_status == 'not_encoded' %}bg-amber-50{% else %}bg-red-50{% endif %}">
+            <p class="font-semibold">Decoder status: {{ scan.decoder_status }} · output <span class="mono">{{ scan.decoded_code|default:"(error)" }}</span>
+                {% if scan.lab_correct is True %}<span class="badge bg-emerald-600 text-white ml-1">correct</span>{% elif scan.lab_correct is False %}<span class="badge bg-red-600 text-white ml-1">wrong</span>{% endif %}</p>
+            <p class="text-sm text-gray-600 mt-1">{{ scan.message }} · presence {{ scan.presence|floatformat:2 }} · {{ scan.elapsed_ms }} ms</p>
+            <p class="text-xs text-gray-500 mono mt-1">{{ scan.details }}</p>
+        </div>
+        {% endif %}
+    </form>
+</div>
+<div class="card mt-6 overflow-x-auto">
+    <div class="p-5 border-b flex justify-between"><h2 class="font-sans font-semibold">Lab results</h2>
+        <p class="text-sm text-gray-600">Accuracy with expected code: <strong>{{ stats.correct }}/{{ stats.total }}</strong></p></div>
+    <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+    {% for s in recent %}
+    <tr><td class="px-4 py-3 text-gray-500">{{ s.created_at|date:"M j H:i" }}</td><td class="px-4 py-3">{{ s.decoder_status }}</td><td class="px-4 py-3 mono text-xs">{{ s.decoded_code|default:"—" }}</td><td class="px-4 py-3 mono text-xs text-gray-400">{{ s.expected_code }}</td>
+        <td class="px-4 py-3">{% if s.lab_correct is True %}<i class="fas fa-check text-emerald-500"></i>{% elif s.lab_correct is False %}<i class="fas fa-xmark text-red-500"></i>{% endif %}</td>
+        <td class="px-4 py-3 text-xs text-gray-500">presence {{ s.presence|floatformat:2 }} · label {{ s.details.label_px }} px · sharp {{ s.details.sharpness }}</td></tr>
+    {% empty %}<tr><td class="p-8 text-center text-gray-500">Upload test photos to build an accuracy table for your report.</td></tr>{% endfor %}
+    </tbody></table>
+</div>
+{% endblock %}

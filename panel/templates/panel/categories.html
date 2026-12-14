@@ -1,0 +1,37 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}Categories{% endblock %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Categories</h1>
+<div class="grid xl:grid-cols-3 gap-6">
+    <form method="post" action="{% url 'panel:create_category' %}" class="card p-6 space-y-4 h-fit">{% csrf_token %}
+        <h2 class="font-semibold">New category</h2>
+        {% include "marketplace/products/_field.html" with field=form.name %}
+        {% include "marketplace/products/_field.html" with field=form.slug %}
+        {% include "marketplace/products/_field.html" with field=form.icon %}
+        {% include "marketplace/products/_field.html" with field=form.description %}
+        <label class="flex items-center gap-2 text-sm">{{ form.is_active }} Active</label>
+        <button class="btn-primary w-full">Create</button>
+    </form>
+    <div class="xl:col-span-2 space-y-3">
+        {% for c in categories %}
+        <div class="card p-4" x-data="{ edit: false }">
+            <div class="flex items-center gap-4">
+                <div class="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fas {{ c.icon|default:'fa-shapes' }}"></i></div>
+                <div class="flex-1"><p class="font-semibold">{{ c.name }} {% if not c.is_active %}<span class="badge bg-gray-100 text-gray-500 ml-1">inactive</span>{% endif %}</p><p class="text-xs text-gray-500">/{{ c.slug }} · {{ c.count }} product{{ c.count|pluralize }}</p></div>
+                <button type="button" @click="edit = !edit" class="text-sm text-indigo-600">Edit</button>
+                <form method="post" action="{% url 'panel:toggle_category' c.pk %}">{% csrf_token %}<button class="text-sm text-gray-600">{% if c.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+                <form method="post" action="{% url 'panel:delete_category' c.pk %}" x-data @submit="if(!confirm('Delete {{ c.name }}?')) $event.preventDefault()">{% csrf_token %}<button class="text-sm text-red-600">Delete</button></form>
+            </div>
+            <form x-show="edit" x-cloak method="post" action="{% url 'panel:edit_category' c.pk %}" class="mt-4 grid sm:grid-cols-2 gap-3">{% csrf_token %}
+                <input name="name" value="{{ c.name }}" class="input" required>
+                <input name="slug" value="{{ c.slug }}" class="input" required>
+                <input name="icon" value="{{ c.icon }}" class="input" placeholder="fa-mug-hot">
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" {% if c.is_active %}checked{% endif %}> Active</label>
+                <textarea name="description" class="input sm:col-span-2" rows="2">{{ c.description }}</textarea>
+                <button class="btn-primary sm:col-span-2">Save</button>
+            </form>
+        </div>
+        {% empty %}<div class="card p-10 text-center text-gray-500">No categories.</div>{% endfor %}
+    </div>
+</div>
+{% endblock %}

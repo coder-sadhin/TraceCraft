@@ -1,0 +1,46 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Sale #{{ transfer.pk }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <a href="{% url 'orders:my_sales' %}" class="text-sm text-gray-500 hover:text-indigo-600"><i class="fas fa-arrow-left mr-1"></i> My sales</a>
+    <div class="flex items-center justify-between mt-3 mb-6">
+        <h1 class="text-3xl font-bold text-gray-900">Sale #{{ transfer.pk }}</h1>
+        <span class="badge {{ transfer.status|status_color }} text-sm">{{ transfer.get_status_display }}</span>
+    </div>
+    {% include "marketplace/orders/_order_steps.html" %}
+    <div class="grid md:grid-cols-3 gap-6">
+        <div class="md:col-span-2 space-y-6">
+            <div class="card p-6 flex gap-4">
+                {% if product.main_image %}<img src="{{ product.main_image }}" class="w-24 h-24 rounded-xl object-cover" alt="">{% endif %}
+                <div><a href="{{ product.get_absolute_url }}" class="text-lg font-semibold hover:text-indigo-600">{{ product.name }}</a>
+                    <p class="text-sm text-gray-500 mono">{{ product.unique_code }}</p>
+                    <p class="text-sm text-gray-600 mt-1">Buyer: {{ buyer.display_name }} · <a href="{% url 'messages:compose' %}?receiver_id={{ buyer.pk }}&product_id={{ product.pk }}" class="text-indigo-600">Message</a></p>
+                    {% if transfer.status == 'completed' and buyer.profile.address %}<p class="text-sm text-gray-600">Ship to: {{ buyer.profile.address }}</p>{% endif %}</div>
+            </div>
+            <div class="card p-6 text-sm space-y-2">
+                <div class="flex justify-between"><span class="text-gray-500">Sale price</span><span class="font-semibold">¥{{ transfer.sale_price|yen }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Platform fee ({{ transfer.platform_fee_percentage|floatformat:"-2" }}%)</span><span>−¥{{ transfer.platform_fee|yen }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Potter royalty ({{ transfer.royalty_percentage|floatformat:"-2" }}%)</span><span>−¥{{ transfer.royalty_amount|yen }}</span></div>
+                <div class="flex justify-between border-t pt-2"><span class="font-semibold">You receive</span><span class="font-bold text-green-600">¥{{ transfer.seller_receives|yen }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Payout</span><span>{% if transfer.seller_paid %}<span class="text-green-600">Paid {{ transfer.seller_paid_at|date:"M d, Y" }}</span>{% elif transfer.status == 'completed' %}Pending (paid by the platform){% else %}—{% endif %}</span></div>
+            </div>
+            {% if transfer.status == 'pending_verification' %}
+            <a href="{% url 'orders:verify_receipt' transfer.pk %}" class="btn-primary"><i class="fas fa-search-dollar"></i> Verify payment receipt</a>
+            {% endif %}
+            {% if transfer.status == 'completed' and product.product_type == 'physical' %}
+            <form method="post" action="{% url 'orders:update_shipping' transfer.pk %}" class="card p-6 space-y-3">{% csrf_token %}
+                <h3 class="font-semibold"><i class="fas fa-truck text-indigo-500 mr-2"></i>Shipping</h3>
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <input name="shipping_carrier" value="{{ transfer.shipping_carrier }}" placeholder="Carrier (e.g. Yamato, DHL)" class="input">
+                    <input name="tracking_number" value="{{ transfer.tracking_number }}" placeholder="Tracking number" class="input">
+                </div>
+                <textarea name="verification_notes" rows="2" class="input" placeholder="Notes for the buyer">{{ transfer.verification_notes }}</textarea>
+                <button class="btn-primary">Save shipping info</button>
+            </form>
+            {% endif %}
+        </div>
+        <div>{% include "marketplace/orders/_chain_box.html" %}</div>
+    </div>
+</div>
+{% endblock %}

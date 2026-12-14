@@ -1,0 +1,23 @@
+{
+  "name": "boilerplate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TraceCraft \u2014 traceable handmade ceramics marketplace (Django + Tailwind + blockchain).",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "build:css": "tailwindcss -i ./static_src/input.css -o ./static/css/tailwind.css --minify",
+    "watch:css": "tailwindcss -i ./static_src/input.css -o ./static/css/tailwind.css --watch",
+    "dev": "node scripts/dev.mjs",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "chain": "npx --yes ganache@7.9.2 --chain.chainId 1337 --wallet.deterministic --database.dbPath ./chain_data --server.port 8545"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "concurrently": "^10.1.0",
+    "tailwindcss": "^4.3.5"
+  }
+}

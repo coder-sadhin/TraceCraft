@@ -1,0 +1,30 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Approvals{% endblock %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-1">Products awaiting approval</h1>
+<p class="text-gray-500 mb-6 text-sm">Approving lists the piece and mints it on the active blockchain (when auto-mint is on).</p>
+<div class="space-y-4">
+{% for p in products %}
+<div class="card p-5 flex flex-col md:flex-row gap-5" x-data="{ reject: false }">
+    <div class="flex gap-2 flex-shrink-0">{% for url in p.image_urls|slice:":3" %}<img src="{{ url }}" class="w-24 h-24 rounded-lg object-cover" alt="">{% empty %}<div class="w-24 h-24 rounded-lg bg-gray-100"></div>{% endfor %}</div>
+    <div class="flex-1 min-w-0">
+        <a href="{{ p.get_absolute_url }}" class="text-lg font-semibold hover:text-indigo-600">{{ p.name }}</a>
+        <p class="text-xs text-gray-500 mono">{{ p.unique_code }} · by {{ p.creator.display_name }} · {{ p.created_at|date:"M d, Y H:i" }}</p>
+        <p class="text-sm text-gray-600 mt-2">{{ p.description|truncatechars:220 }}</p>
+        <p class="text-sm mt-2"><strong>¥{{ p.current_price|yen }}</strong> · {{ p.category.name|default:"No category" }} · {{ p.get_clay_body_display|default:"" }} {{ p.glaze }} · royalty {{ p.royalty_percentage|floatformat:"-2" }}%</p>
+    </div>
+    <div class="flex md:flex-col gap-2 md:w-44">
+        <form method="post" action="{% url 'panel:approve_product' p.pk %}">{% csrf_token %}<button class="btn-primary w-full text-sm"><i class="fas fa-check"></i> Approve</button></form>
+        <button type="button" @click="reject = !reject" class="btn-secondary w-full text-sm text-red-600"><i class="fas fa-times"></i> Reject</button>
+        <form x-show="reject" x-cloak method="post" action="{% url 'panel:reject_product' p.pk %}" class="space-y-2">{% csrf_token %}
+            <textarea name="reason" rows="2" class="input text-xs" placeholder="Reason"></textarea>
+            <button class="btn-danger w-full text-xs py-1.5">Confirm reject</button>
+        </form>
+    </div>
+</div>
+{% empty %}
+<div class="card p-16 text-center text-gray-500"><i class="fas fa-check-circle text-5xl text-green-300 mb-3"></i><p>No products waiting for approval.</p></div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Verify Payment — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-2">Verify payment</h1>
+    <p class="text-gray-600 mb-8">{{ buyer.display_name }} bought <strong>{{ product.name }}</strong> for ¥{{ transfer.sale_price|yen }}</p>
+    <div class="grid md:grid-cols-2 gap-6">
+        <div class="card p-6">
+            <h2 class="font-semibold mb-3">Payment receipt</h2>
+            {% if transfer.payment_receipt %}
+                {% if transfer.payment_receipt.name|lower|slice:"-4:" == ".pdf" %}
+                <a href="{{ transfer.payment_receipt.url }}" target="_blank" class="btn-secondary"><i class="fas fa-file-pdf"></i> Open PDF receipt</a>
+                {% else %}
+                <a href="{{ transfer.payment_receipt.url }}" target="_blank"><img src="{{ transfer.payment_receipt.url }}" class="rounded-xl border max-h-96 mx-auto" alt="Receipt"></a>
+                {% endif %}
+            {% else %}<p class="text-gray-500 text-sm">No receipt.</p>{% endif %}
+        </div>
+        <div class="card p-6 space-y-4">
+            <dl class="text-sm space-y-2">
+                <div class="flex justify-between"><dt class="text-gray-500">Sale price</dt><dd class="font-semibold">¥{{ transfer.sale_price|yen }}</dd></div>
+                <div class="flex justify-between"><dt class="text-gray-500">Platform fee</dt><dd>−¥{{ transfer.platform_fee|yen }}</dd></div>
+                <div class="flex justify-between"><dt class="text-gray-500">Potter royalty</dt><dd>−¥{{ transfer.royalty_amount|yen }}</dd></div>
+                <div class="flex justify-between border-t pt-2"><dt class="font-semibold">You receive</dt><dd class="font-bold text-green-600">¥{{ transfer.seller_receives|yen }}</dd></div>
+            </dl>
+            <form method="post" class="space-y-3">{% csrf_token %}
+                <button name="action" value="approve" class="btn-primary w-full"><i class="fas fa-check"></i> Approve & transfer ownership</button>
+            </form>
+            <form method="post" class="space-y-2" x-data @submit="if(!confirm('Reject this payment? The piece will be re-listed.')) $event.preventDefault()">{% csrf_token %}
+                <input type="hidden" name="action" value="reject">
+                <textarea name="reason" rows="2" class="input" placeholder="Reason for rejection"></textarea>
+                <button class="btn-danger w-full"><i class="fas fa-times"></i> Reject payment</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

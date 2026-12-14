@@ -1,0 +1,182 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" class="font-sans">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ SITE_NAME }} — Traceable Handmade Ceramics{% endblock %}</title>
+    {% block extra_meta %}{% endblock %}
+    {% include 'base/header.html' %}
+    <style>[x-cloak] { display: none !important; }</style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans antialiased min-h-screen flex flex-col">
+{% with u=request.user %}
+<nav class="glass-effect sticky top-0 z-50 border-b border-gray-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between items-center h-16 gap-4">
+            <div class="flex items-center gap-8">
+                <a href="{% url 'main:index' %}" class="flex items-center gap-2.5 shrink-0">
+                    <img src="{% static 'logo/tracecraft-mark.png' %}" alt="" class="w-9 h-9 rounded-lg shadow-sm">
+                    <span class="font-display text-xl font-semibold text-gray-900 tracking-tight">{{ SITE_NAME }}</span>
+                </a>
+                <div class="hidden md:flex items-center gap-1 text-sm font-medium">
+                    {% with p=request.path %}
+                    <a href="{% url 'products:browse' %}" class="px-3 py-2 rounded-full transition {% if '/products/browse' in p %}bg-gray-900 text-white{% else %}text-gray-600 hover:text-gray-900 hover:bg-gray-100{% endif %}">Shop</a>
+                    <a href="{% url 'main:authenticity' %}" class="px-3 py-2 rounded-full transition {% if '/authenticity' in p %}bg-gray-900 text-white{% else %}text-gray-600 hover:text-gray-900 hover:bg-gray-100{% endif %}">How it works</a>
+                    <a href="{% url 'main:potters' %}" class="px-3 py-2 rounded-full transition {% if '/potters' in p %}bg-gray-900 text-white{% else %}text-gray-600 hover:text-gray-900 hover:bg-gray-100{% endif %}">Potters</a>
+                    {% if u.is_authenticated %}<a href="{% url 'products:list' %}" class="px-3 py-2 rounded-full transition {% if '/products/list' in p %}bg-gray-900 text-white{% else %}text-gray-600 hover:text-gray-900 hover:bg-gray-100{% endif %}">Sell</a>{% endif %}
+                    {% endwith %}
+                </div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3">
+                <a href="{% url 'labels:verify' %}" class="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold text-white ink-bg shadow-sm hover:brightness-125 transition">
+                    <i class="fas fa-camera"></i> Verify a label
+                </a>
+                <a href="{% url 'labels:verify' %}" class="sm:hidden w-9 h-9 rounded-full ink-bg text-white flex items-center justify-center" title="Verify a label"><i class="fas fa-camera"></i></a>
+                {% if u.is_authenticated %}
+                <a href="{% url 'notifications:list' %}" class="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-100 transition" title="Notifications">
+                    <i class="far fa-bell text-lg"></i>
+                    <span data-notification-badge class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] bg-indigo-600 text-white text-[10px] font-bold rounded-full items-center justify-center px-1 {% if unread_notifications %}flex{% else %}hidden{% endif %}">{{ unread_notifications }}</span>
+                </a>
+                <a href="{% url 'messages:inbox' %}" class="relative w-9 h-9 rounded-full hidden sm:flex items-center justify-center text-gray-600 hover:bg-gray-100 transition" title="Messages">
+                    <i class="far fa-envelope text-lg"></i>
+                    <span data-message-badge class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] bg-purple-600 text-white text-[10px] font-bold rounded-full items-center justify-center px-1 {% if unread_message_count %}flex{% else %}hidden{% endif %}">{{ unread_message_count }}</span>
+                </a>
+                <div class="relative" x-data="{ open: false }">
+                    <button @click="open = !open" class="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full border border-gray-200 bg-white hover:border-gray-300 transition">
+                        {% if u.avatar_url %}<img src="{{ u.avatar_url }}" alt="" class="w-7 h-7 rounded-full object-cover">
+                        {% else %}<span class="w-7 h-7 gradient-bg rounded-full flex items-center justify-center text-white text-xs font-semibold">{{ u.initial }}</span>{% endif %}
+                        <span class="hidden lg:block text-sm font-medium text-gray-800">{{ u.display_name }}</span>
+                        <i class="fas fa-chevron-down text-[10px] text-gray-400"></i>
+                    </button>
+                    <div x-show="open" x-cloak @click.away="open = false" x-transition class="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-gray-100 p-2 z-50 text-sm">
+                        <div class="px-3 py-2 mb-1">
+                            <p class="font-semibold text-gray-900">{{ u.display_name }}</p>
+                            <p class="text-xs text-gray-500 truncate">{{ u.email }}</p>
+                        </div>
+                        <a href="{% url 'dashboard:dashboard' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-gauge w-4 text-gray-400"></i> Dashboard</a>
+                        <a href="{% url 'products:my_products' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-box w-4 text-gray-400"></i> My items</a>
+                        <a href="{% url 'labels:studio' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-shield-halved w-4 text-gray-400"></i> Security labels</a>
+                        <a href="{% url 'orders:my_orders' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-bag-shopping w-4 text-gray-400"></i> Orders</a>
+                        <a href="{% url 'orders:my_sales' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-cash-register w-4 text-gray-400"></i> Sales</a>
+                        <a href="{% url 'royalties:dashboard' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-coins w-4 text-gray-400"></i> Royalties</a>
+                        <a href="{% url 'products:wishlist' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="far fa-heart w-4 text-gray-400"></i> Wishlist</a>
+                        <a href="{% url 'messages:inbox' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50 sm:hidden"><i class="far fa-envelope w-4 text-gray-400"></i> Messages</a>
+                        <a href="{% url 'customauth:profile' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="far fa-user w-4 text-gray-400"></i> Profile</a>
+                        {% if u.username %}<a href="{% url 'users:public_profile' u.username %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-store w-4 text-gray-400"></i> My shop page</a>{% endif %}
+                        {% if u.is_admin %}
+                        <div class="border-t border-gray-100 my-1"></div>
+                        <a href="{% url 'panel:dashboard' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-shield-alt w-4 text-gray-400"></i> Admin panel{% if pending_count %}<span class="ml-auto badge bg-amber-100 text-amber-700">{{ pending_count }}</span>{% endif %}</a>
+                        {% endif %}
+                        <div class="border-t border-gray-100 my-1"></div>
+                        <a href="{% url 'customauth:logout' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50"><i class="fas fa-arrow-right-from-bracket w-4"></i> Log out</a>
+                    </div>
+                </div>
+                {% else %}
+                <a href="{% url 'customauth:login' %}" class="hidden sm:inline text-sm font-medium text-gray-700 hover:text-gray-900 px-3">Sign in</a>
+                <a href="{% url 'customauth:register' %}" class="btn-primary text-sm py-2">Join</a>
+                {% endif %}
+                <div class="md:hidden relative" x-data="{ open: false }">
+                    <button @click="open = !open" class="w-9 h-9 rounded-full flex items-center justify-center text-gray-700 hover:bg-gray-100"><i class="fas fa-bars"></i></button>
+                    <div x-show="open" x-cloak @click.away="open = false" x-transition class="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 p-2 z-50 text-sm">
+                        <a href="{% url 'products:browse' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Shop</a>
+                        <a href="{% url 'main:authenticity' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">How it works</a>
+                        <a href="{% url 'main:potters' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Potters</a>
+                        <a href="{% url 'labels:verify' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Verify a label</a>
+                        {% if u.is_authenticated %}<a href="{% url 'products:list' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Sell</a>{% else %}<a href="{% url 'customauth:login' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Sign in</a>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+{% if u.is_authenticated and active_announcements %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 space-y-2">
+    {% for a in active_announcements|slice:":2" %}
+    <div x-data="{ show: sessionStorage.getItem('ann-{{ a.pk }}') !== 'hidden' }" x-show="show" x-cloak
+         class="rounded-lg px-4 py-3 flex items-start justify-between text-sm border
+         {% if a.announcement_type == 'urgent' %}bg-red-50 border-red-200 text-red-800{% elif a.announcement_type == 'warning' %}bg-amber-50 border-amber-200 text-amber-800{% else %}bg-indigo-50 border-indigo-200 text-indigo-800{% endif %}">
+        <div><i class="fas fa-bullhorn mr-2"></i><strong>{{ a.title }}</strong> — {{ a.content|truncatechars:160 }}</div>
+        <button type="button" @click="show = false; sessionStorage.setItem('ann-{{ a.pk }}', 'hidden')" class="ml-4 opacity-60 hover:opacity-100"><i class="fas fa-times"></i></button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+{% include 'base/message.html' %}
+
+<main class="flex-grow">
+    {% block main %}{% block content %}{% endblock %}{% endblock %}
+</main>
+
+<footer class="ink-bg text-gray-300 mt-24">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-10">
+            <div class="col-span-2">
+                <div class="flex items-center gap-3 mb-4">
+                    <img src="{% static 'logo/tracecraft-mark.png' %}" alt="" class="w-11 h-11 rounded-xl">
+                    <span class="font-display text-2xl font-semibold text-white">{{ SITE_NAME }}</span>
+                </div>
+                <p class="text-gray-400 text-sm leading-relaxed max-w-sm">Handmade ceramics with a provable origin: on-chain ownership history and an invisible security code hidden in every label.</p>
+                <a href="{% url 'labels:verify' %}" class="inline-flex items-center gap-2 mt-6 px-4 py-2 rounded-full bg-white/10 text-white text-sm font-semibold hover:bg-white/20 transition"><i class="fas fa-camera"></i> Verify a label</a>
+            </div>
+            <div>
+                <h4 class="text-white font-semibold mb-4 font-sans text-sm">Shop</h4>
+                <ul class="space-y-2.5 text-sm">
+                    <li><a href="{% url 'products:browse' %}" class="hover:text-white transition">All ceramics</a></li>
+                    <li><a href="{% url 'products:browse' %}?sort=popular" class="hover:text-white transition">Popular</a></li>
+                    <li><a href="{% url 'main:potters' %}" class="hover:text-white transition">Potters</a></li>
+                </ul>
+            </div>
+            <div>
+                <h4 class="text-white font-semibold mb-4 font-sans text-sm">Trust</h4>
+                <ul class="space-y-2.5 text-sm">
+                    <li><a href="{% url 'main:authenticity' %}" class="hover:text-white transition">How authenticity works</a></li>
+                    <li><a href="{% url 'labels:verify' %}" class="hover:text-white transition">Verify a label</a></li>
+                    <li><a href="{% url 'main:authenticity' %}#blockchain" class="hover:text-white transition">Blockchain records</a></li>
+                </ul>
+            </div>
+            <div>
+                <h4 class="text-white font-semibold mb-4 font-sans text-sm">Account</h4>
+                <ul class="space-y-2.5 text-sm">
+                    {% if request.user.is_authenticated %}
+                    <li><a href="{% url 'products:list' %}" class="hover:text-white transition">Sell a piece</a></li>
+                    <li><a href="{% url 'labels:studio' %}" class="hover:text-white transition">Security labels</a></li>
+                    <li><a href="{% url 'orders:my_orders' %}" class="hover:text-white transition">My orders</a></li>
+                    {% else %}
+                    <li><a href="{% url 'customauth:register' %}" class="hover:text-white transition">Create account</a></li>
+                    <li><a href="{% url 'customauth:login' %}" class="hover:text-white transition">Sign in</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+        <div class="border-t border-white/10 mt-12 pt-8 flex flex-col sm:flex-row justify-between gap-2 text-xs text-gray-500">
+            <p>&copy; {% now "Y" %} {{ SITE_NAME }} · Traceable handmade ceramics</p>
+            <p>Invisible security labels · Blockchain provenance</p>
+        </div>
+    </div>
+</footer>
+
+{% if request.user.is_authenticated %}
+<script>
+(function () {
+    const url = "{% url 'notifications:unread_count' %}";
+    function refresh() {
+        fetch(url, {credentials: 'same-origin'}).then(r => r.ok ? r.json() : null).then(data => {
+            if (!data) return;
+            const set = (sel, n) => document.querySelectorAll(sel).forEach(b => {
+                b.textContent = n; b.classList.toggle('hidden', !n); b.classList.toggle('flex', !!n);
+            });
+            set('[data-notification-badge]', data.count);
+            set('[data-message-badge]', data.messages);
+        }).catch(() => {});
+    }
+    setInterval(refresh, 20000);
+})();
+</script>
+{% endif %}
+{% block extra_js %}{% endblock %}
+</body>
+</html>

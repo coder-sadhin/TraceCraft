@@ -1,0 +1,13 @@
+<div class="card p-6 mb-6">
+    <div class="flex items-center justify-between text-xs sm:text-sm">
+        {% with s=transfer.status %}
+        <div class="flex flex-col items-center flex-1"><span class="w-8 h-8 rounded-full flex items-center justify-center bg-green-500 text-white"><i class="fas fa-check"></i></span><span class="mt-1">Ordered</span></div>
+        <div class="flex-1 h-1 {% if s != 'pending_payment' %}bg-green-500{% else %}bg-gray-200{% endif %}"></div>
+        <div class="flex flex-col items-center flex-1"><span class="w-8 h-8 rounded-full flex items-center justify-center {% if s != 'pending_payment' %}bg-green-500 text-white{% else %}bg-gray-200 text-gray-500{% endif %}"><i class="fas fa-receipt"></i></span><span class="mt-1">Paid</span></div>
+        <div class="flex-1 h-1 {% if s == 'completed' %}bg-green-500{% else %}bg-gray-200{% endif %}"></div>
+        <div class="flex flex-col items-center flex-1"><span class="w-8 h-8 rounded-full flex items-center justify-center {% if s == 'completed' %}bg-green-500 text-white{% elif s == 'rejected' or s == 'cancelled' %}bg-red-500 text-white{% else %}bg-gray-200 text-gray-500{% endif %}"><i class="fas {% if s == 'rejected' or s == 'cancelled' %}fa-times{% else %}fa-exchange-alt{% endif %}"></i></span><span class="mt-1">{% if s == 'rejected' %}Rejected{% elif s == 'cancelled' %}Cancelled{% else %}Transferred{% endif %}</span></div>
+        <div class="flex-1 h-1 {% if chain_record.status == 'confirmed' %}bg-green-500{% else %}bg-gray-200{% endif %}"></div>
+        <div class="flex flex-col items-center flex-1"><span class="w-8 h-8 rounded-full flex items-center justify-center {% if chain_record.status == 'confirmed' %}bg-emerald-500 text-white{% else %}bg-gray-200 text-gray-500{% endif %}"><i class="fas fa-cube"></i></span><span class="mt-1">On-chain</span></div>
+        {% endwith %}
+    </div>
+</div>

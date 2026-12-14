@@ -1,0 +1,17 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Reports{% endblock %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Reports & exports</h1>
+<div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
+    {% include "panel/_stat.html" with label="Users" value=stats.total_users icon="fa-users" %}
+    {% include "panel/_stat.html" with label="Products" value=stats.total_products icon="fa-box" %}
+    {% include "panel/_stat.html" with label="Completed sales" value=stats.completed_sales icon="fa-check" color="text-green-500" %}
+    {% with v=stats.total_revenue|yen %}{% include "panel/_stat.html" with label="Sales volume" value="¥"|add:v icon="fa-yen-sign" color="text-green-600" %}{% endwith %}
+</div>
+<div class="grid md:grid-cols-3 gap-6">
+    <a href="{% url 'panel:export_sales_csv' %}" class="card p-6 hover-lift"><i class="fas fa-file-csv text-3xl text-green-600"></i><h3 class="font-semibold mt-3">Sales report</h3><p class="text-sm text-gray-500">All completed transfers with fees and royalties.</p></a>
+    <a href="{% url 'panel:export_payouts_csv' %}" class="card p-6 hover-lift"><i class="fas fa-file-csv text-3xl text-amber-600"></i><h3 class="font-semibold mt-3">Royalty payouts</h3><p class="text-sm text-gray-500">{{ stats.royalty_payouts }} payout record{{ stats.royalty_payouts|pluralize }}.</p></a>
+    <a href="{% url 'panel:export_users_csv' %}" class="card p-6 hover-lift"><i class="fas fa-file-csv text-3xl text-indigo-600"></i><h3 class="font-semibold mt-3">Users</h3><p class="text-sm text-gray-500">Accounts, roles and status.</p></a>
+</div>
+{% endblock %}

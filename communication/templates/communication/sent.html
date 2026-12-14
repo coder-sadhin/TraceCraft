@@ -1,0 +1,21 @@
+{% extends "base/base.html" %}
+{% block title %}Messages — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    {% include "communication/_tabs.html" with tab="sent" %}
+    <div class="card divide-y divide-gray-100">
+        {% for m in message_list %}
+        <a href="{% url 'messages:view' m.pk %}" class="flex items-center gap-4 p-4 hover:bg-gray-50 {% if 'sent' == 'inbox' and not m.is_read %}bg-indigo-50/40{% endif %}">
+            {% if m.receiver.avatar_url %}<img src="{{ m.receiver.avatar_url }}" class="w-10 h-10 rounded-full object-cover" alt="">{% else %}<div class="w-10 h-10 rounded-full gradient-bg text-white flex items-center justify-center font-semibold">{{ m.receiver.initial }}</div>{% endif %}
+            <div class="flex-1 min-w-0">
+                <div class="flex justify-between"><p class="text-sm {% if 'sent' == 'inbox' and not m.is_read %}font-bold{% else %}font-medium{% endif %} text-gray-900">To: {{ m.receiver.display_name }}</p><span class="text-xs text-gray-400">{{ m.created_at|timesince }} ago</span></div>
+                <p class="text-sm text-gray-800 truncate">{{ m.subject }}</p>
+                <p class="text-xs text-gray-500 truncate">{{ m.body|truncatechars:100 }}{% if m.product %} · <i class="fas fa-tag"></i> {{ m.product.name }}{% endif %}</p>
+            </div>
+        </a>
+        {% empty %}
+        <div class="p-12 text-center text-gray-500"><i class="far fa-envelope-open text-4xl text-gray-300 mb-3"></i><p>No messages.</p></div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

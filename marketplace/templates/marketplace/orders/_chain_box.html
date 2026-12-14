@@ -1,0 +1,18 @@
+{% load market %}
+{% if chain_record %}
+<div class="card p-6">
+    <h3 class="font-semibold mb-3"><i class="fas fa-cube text-emerald-500 mr-2"></i>Blockchain record</h3>
+    {% if chain_record.status == 'confirmed' %}
+    <dl class="text-sm space-y-2">
+        <div><dt class="text-gray-500">Transaction</dt><dd class="mono text-xs break-all">{{ chain_record.transaction_hash }}</dd></div>
+        <div class="flex justify-between"><dt class="text-gray-500">Block</dt><dd>#{{ chain_record.block_number }}</dd></div>
+        <div class="flex justify-between"><dt class="text-gray-500">Network</dt><dd>{{ chain_record.token.get_network_display }}</dd></div>
+    </dl>
+    {% else %}
+    <p class="text-sm text-amber-700"><i class="fas fa-hourglass-half mr-1"></i>Queued — the transfer will be written on-chain shortly.</p>
+    {% endif %}
+    <a href="{{ product.get_trace_url }}" class="inline-block mt-3 text-sm text-indigo-600 font-medium">View certificate <i class="fas fa-arrow-right ml-1"></i></a>
+</div>
+{% elif transfer.status == 'completed' %}
+<div class="card p-6 text-sm text-gray-500"><i class="fas fa-cube mr-1"></i> Not recorded on-chain yet. <a href="{{ product.get_trace_url }}" class="text-indigo-600">View certificate</a></div>
+{% endif %}

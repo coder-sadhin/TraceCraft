@@ -1,0 +1,29 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}Announcements{% endblock %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Announcements</h1>
+<div class="grid xl:grid-cols-3 gap-6">
+    <form method="post" action="{% url 'panel:create_announcement' %}" class="card p-6 space-y-4 h-fit">{% csrf_token %}
+        <h2 class="font-semibold">New announcement</h2>
+        <input name="title" placeholder="Title" class="input" required>
+        <textarea name="content" rows="4" placeholder="Message to all users" class="input" required></textarea>
+        <select name="announcement_type" class="input">{% for v, l in types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        <button class="btn-primary w-full"><i class="fas fa-bullhorn"></i> Publish</button>
+    </form>
+    <div class="xl:col-span-2 space-y-3">
+        {% for a in announcements %}
+        <div class="card p-5 {% if not a.is_active %}opacity-60{% endif %}">
+            <div class="flex items-start justify-between gap-4">
+                <div><p class="font-semibold">{{ a.title }} <span class="badge {% if a.announcement_type == 'urgent' %}bg-red-100 text-red-700{% elif a.announcement_type == 'warning' %}bg-amber-100 text-amber-700{% else %}bg-indigo-100 text-indigo-700{% endif %} ml-1">{{ a.get_announcement_type_display }}</span></p>
+                    <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ a.content }}</p>
+                    <p class="text-xs text-gray-400 mt-2">{{ a.created_at|date:"M d, Y H:i" }}{% if a.created_by %} · {{ a.created_by.display_name }}{% endif %}</p></div>
+                <div class="flex gap-3 text-sm">
+                    <form method="post" action="{% url 'panel:toggle_announcement' a.pk %}">{% csrf_token %}<button class="text-gray-600">{% if a.is_active %}Hide{% else %}Show{% endif %}</button></form>
+                    <form method="post" action="{% url 'panel:delete_announcement' a.pk %}">{% csrf_token %}<button class="text-red-600">Delete</button></form>
+                </div>
+            </div>
+        </div>
+        {% empty %}<div class="card p-10 text-center text-gray-500">No announcements.</div>{% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Analytics{% endblock %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Analytics</h1>
+<div class="grid xl:grid-cols-2 gap-6">
+    <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Top-selling pieces</h2></div>
+        <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+        {% for p in top_products %}<tr><td class="px-4 py-3"><a href="{{ p.get_absolute_url }}" class="font-medium hover:text-indigo-600">{{ p.name }}</a></td><td class="px-4 py-3 text-gray-500">{{ p.sales_count }} sale{{ p.sales_count|pluralize }}</td><td class="px-4 py-3 text-right font-semibold">¥{{ p.total_revenue|yen }}</td></tr>
+        {% empty %}<tr><td class="p-6 text-center text-gray-500">No sales yet.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Top potters by royalties</h2></div>
+        <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+        {% for u in top_creators %}<tr><td class="px-4 py-3 font-medium">{{ u.display_name }}</td><td class="px-4 py-3 text-gray-500">{{ u.products_count }} piece{{ u.products_count|pluralize }}</td><td class="px-4 py-3 text-right font-semibold text-amber-600">¥{{ u.total_royalty|default:0|yen }}</td></tr>
+        {% empty %}<tr><td class="p-6 text-center text-gray-500">No data.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Categories</h2></div>
+        <div class="p-5 space-y-3">
+        {% for c in by_category %}<div><div class="flex justify-between text-sm mb-1"><span>{{ c.name }}</span><span class="text-gray-500">{{ c.count }} pieces · {{ c.sales }} sales</span></div><div class="h-2 bg-gray-100 rounded-full"><div class="h-full gradient-bg rounded-full" style="width: {% widthratio c.count by_category.0.count|default:1 100 %}%"></div></div></div>{% endfor %}
+        </div></div>
+    <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Most viewed</h2></div>
+        <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+        {% for p in most_viewed %}<tr><td class="px-4 py-3"><a href="{% url 'panel:product_logs' p.pk %}" class="font-medium hover:text-indigo-600">{{ p.name }}</a></td><td class="px-4 py-3 text-right text-gray-500"><i class="fas fa-eye mr-1"></i>{{ p.views }}</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endblock %}

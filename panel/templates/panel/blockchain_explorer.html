@@ -1,0 +1,35 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Ledger explorer{% endblock %}
+{% block panel %}
+<a href="{% url 'panel:blockchain' %}" class="text-sm text-gray-500 hover:text-indigo-600"><i class="fas fa-arrow-left mr-1"></i> Blockchain</a>
+<div class="flex flex-wrap items-center justify-between gap-4 mt-2 mb-6">
+    <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-cubes text-emerald-500 mr-2"></i>Local ledger explorer</h1>
+    <form method="get" class="flex gap-2"><input name="q" value="{{ q }}" placeholder="Tx hash, block hash or product code" class="input py-2 w-80"><button class="btn-primary py-2">Search</button></form>
+</div>
+{% if config.mode != 'local' %}<p class="mb-4 text-sm text-amber-700 bg-amber-50 rounded-lg p-3"><i class="fas fa-info-circle mr-1"></i>The active network is Ethereum. This page shows the built-in local ledger; Ethereum transactions are listed on the Blockchain page.</p>{% endif %}
+<div class="space-y-3">
+{% for b in page_obj %}
+<div class="card p-4" x-data="{ open: false }">
+    <div class="flex flex-wrap items-center gap-3 cursor-pointer" @click="open = !open">
+        <div class="w-14 h-14 rounded-xl {% if b.action == 'mint' %}bg-emerald-100 text-emerald-700{% elif b.action == 'transfer' %}bg-indigo-100 text-indigo-700{% else %}bg-gray-100 text-gray-600{% endif %} flex flex-col items-center justify-center"><span class="text-[10px] uppercase">block</span><span class="font-bold">{{ b.index }}</span></div>
+        <div class="flex-1 min-w-0">
+            <p class="font-semibold">{{ b.action|title }}
+                {% if b.action == 'mint' %}· token #{{ b.payload.token_id }} · {{ b.payload.product_code }}{% elif b.action == 'transfer' %}· token #{{ b.payload.token_id }} · ¥{{ b.payload.price }}{% endif %}</p>
+            <p class="mono text-xs text-gray-500 truncate">hash {{ b.block_hash }}</p>
+        </div>
+        <span class="text-xs text-gray-400">{{ b.timestamp|slice:":19" }}</span>
+        <i class="fas fa-chevron-down text-gray-400 text-xs"></i>
+    </div>
+    <div x-show="open" x-cloak class="mt-4 grid md:grid-cols-2 gap-3 text-xs">
+        <div><p class="text-gray-500">Transaction hash</p><p class="mono break-all">{{ b.tx_hash }}</p></div>
+        <div><p class="text-gray-500">Previous hash</p><p class="mono break-all">{{ b.previous_hash }}</p></div>
+        {% if b.action == 'mint' %}<div><p class="text-gray-500">Creator</p><p class="mono break-all">{{ b.payload.creator }}{% if b.creator_name %} <span class="font-sans text-gray-700">({{ b.creator_name }})</span>{% endif %}</p></div>{% endif %}
+        {% if b.action == 'transfer' %}<div><p class="text-gray-500">From → To</p><p class="mono break-all">{{ b.payload.from }}{% if b.from_name %} <span class="font-sans text-gray-700">({{ b.from_name }})</span>{% endif %} → {{ b.payload.to }}{% if b.to_name %} <span class="font-sans text-gray-700">({{ b.to_name }})</span>{% endif %}</p></div>{% endif %}
+        <div class="md:col-span-2"><p class="text-gray-500">Payload</p><pre class="mono bg-gray-50 rounded p-2 whitespace-pre-wrap break-all">{{ b.payload }}</pre></div>
+    </div>
+</div>
+{% empty %}<div class="card p-10 text-center text-gray-500">The ledger is empty. Approve a product or click "Sync all".</div>{% endfor %}
+</div>
+{% paginate page_obj %}
+{% endblock %}

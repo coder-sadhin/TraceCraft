@@ -1,0 +1,58 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Transfer #{{ transfer.pk }}{% endblock %}
+{% block panel %}
+<a href="{% url 'panel:transfers' %}" class="text-sm text-gray-500 hover:text-indigo-600"><i class="fas fa-arrow-left mr-1"></i> Transfers</a>
+<div class="flex items-center justify-between mt-2 mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Transfer #{{ transfer.pk }}</h1>
+    <span class="badge {{ transfer.status|status_color }} text-sm">{{ transfer.get_status_display }}</span>
+</div>
+<div class="grid xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+        <div class="card p-6 grid sm:grid-cols-2 gap-6 text-sm">
+            <div><p class="text-gray-500 text-xs uppercase mb-1">Product</p><a href="{{ transfer.product.get_absolute_url }}" class="font-semibold text-indigo-600">{{ transfer.product.name }}</a><p class="mono text-xs text-gray-500">{{ transfer.product.unique_code }}</p></div>
+            <div><p class="text-gray-500 text-xs uppercase mb-1">Created / completed</p><p>{{ transfer.created_at|date:"M d, Y H:i" }}{% if transfer.completed_at %} → {{ transfer.completed_at|date:"M d, Y H:i" }}{% endif %}</p></div>
+            <div><p class="text-gray-500 text-xs uppercase mb-1">Seller</p><p class="font-semibold">{{ transfer.from_user.display_name }}</p><p class="text-xs text-gray-500">{{ transfer.from_user.email }}</p></div>
+            <div><p class="text-gray-500 text-xs uppercase mb-1">Buyer</p><p class="font-semibold">{{ transfer.to_user.display_name }}</p><p class="text-xs text-gray-500">{{ transfer.to_user.email }}</p></div>
+        </div>
+        <div class="card p-6 text-sm space-y-2">
+            <div class="flex justify-between"><span class="text-gray-500">Sale price</span><span class="font-semibold">¥{{ transfer.sale_price|yen }}</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Platform fee ({{ transfer.platform_fee_percentage|floatformat:"-2" }}%)</span><span>¥{{ transfer.platform_fee|yen }}</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Royalty to {{ transfer.product.creator.display_name }} ({{ transfer.royalty_percentage|floatformat:"-2" }}%)</span><span>¥{{ transfer.royalty_amount|yen }}</span></div>
+            <div class="flex justify-between border-t pt-2"><span class="font-semibold">Seller receives</span><span class="font-bold text-green-600">¥{{ transfer.seller_receives|yen }}</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Seller payout</span><span>{% if transfer.seller_paid %}Paid {{ transfer.seller_paid_at|date:"M d, Y" }}{% else %}Not paid{% endif %}</span></div>
+            {% if transfer.verification_notes %}<p class="pt-2 border-t"><span class="text-gray-500">Notes:</span> {{ transfer.verification_notes }}</p>{% endif %}
+        </div>
+        <div class="card p-6">
+            <h2 class="font-semibold mb-3">Payment receipt</h2>
+            {% if transfer.payment_receipt %}<a href="{{ transfer.payment_receipt.url }}" target="_blank"><img src="{{ transfer.payment_receipt.url }}" alt="Receipt (open)" class="max-h-96 rounded-xl border"></a>
+            {% else %}<p class="text-sm text-gray-500">No receipt uploaded yet.</p>{% endif %}
+        </div>
+    </div>
+    <div class="space-y-6">
+        {% if transfer.status == 'pending_payment' or transfer.status == 'pending_verification' %}
+        <div class="card p-6 space-y-3">
+            <h2 class="font-semibold">Resolve</h2>
+            <form method="post" action="{% url 'panel:resolve_transfer' transfer.pk %}">{% csrf_token %}<button name="action" value="approve" class="btn-primary w-full"><i class="fas fa-check"></i> Approve & transfer</button></form>
+            <form method="post" action="{% url 'panel:resolve_transfer' transfer.pk %}" class="space-y-2">{% csrf_token %}
+                <textarea name="reason" rows="2" class="input text-sm" placeholder="Reason (sent to buyer)"></textarea>
+                <div class="flex gap-2"><button name="action" value="reject" class="btn-danger flex-1 text-sm">Reject</button><button name="action" value="cancel" class="btn-secondary flex-1 text-sm">Cancel</button></div>
+            </form>
+        </div>
+        {% endif %}
+        <div class="card p-6">
+            <h2 class="font-semibold mb-3"><i class="fas fa-cube text-emerald-500 mr-2"></i>Blockchain</h2>
+            {% for r in chain_records %}
+            <div class="text-xs space-y-1 mb-3">
+                <p><span class="badge {{ r.status|status_color }}">{{ r.get_status_display }}</span> on {{ r.token.get_network_display }}</p>
+                {% if r.transaction_hash %}<p class="mono break-all">{{ r.transaction_hash }}</p><p>Block #{{ r.block_number }}</p>{% endif %}
+                {% if r.last_error %}<p class="text-red-600">{{ r.last_error|truncatechars:200 }}</p>{% endif %}
+            </div>
+            {% empty %}<p class="text-sm text-gray-500">No on-chain record.</p>{% endfor %}
+            {% if transfer.status == 'completed' %}
+            <form method="post" action="{% url 'panel:blockchain_sync_product' transfer.product_id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="text-sm text-emerald-700 hover:underline"><i class="fas fa-sync mr-1"></i>Sync this product on-chain</button></form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

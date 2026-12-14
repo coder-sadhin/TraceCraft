@@ -1,0 +1,13 @@
+<div class="card p-6">
+    <h2 class="font-semibold text-gray-900 mb-3"><i class="fas fa-university text-indigo-500 mr-2"></i>Pay the platform</h2>
+    <p class="text-sm text-gray-600 mb-4">Payments are held by {{ SITE_NAME }} and released to the seller after the receipt is verified.</p>
+    {% if admin and admin.profile.payment_qr %}
+    <img src="{{ admin.profile.payment_qr.url }}" alt="Payment QR" class="w-48 h-48 mx-auto rounded-xl border object-contain bg-white">
+    {% endif %}
+    {% if admin and admin.profile.bank_details %}
+    <pre class="mt-4 p-4 bg-gray-50 rounded-xl text-sm whitespace-pre-wrap font-sans">{{ admin.profile.bank_details }}</pre>
+    {% endif %}
+    {% if not admin or not admin.profile.payment_qr and not admin.profile.bank_details %}
+    <p class="text-sm text-amber-700 bg-amber-50 rounded-lg p-3"><i class="fas fa-exclamation-triangle mr-1"></i>The platform has not set up payment details yet. Please message the admin.</p>
+    {% endif %}
+</div>

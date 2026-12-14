@@ -1,0 +1,39 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Products{% endblock %}
+{% block panel %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Products</h1>
+    <form method="get" class="flex gap-2">
+        <input name="search" value="{{ request.GET.search }}" placeholder="Name or code" class="input py-2">
+        <select name="status" class="input py-2 w-44"><option value="">All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if request.GET.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+        <button class="btn-primary py-2">Filter</button>
+    </form>
+</div>
+<div class="card overflow-x-auto">
+<table class="min-w-full text-sm">
+    <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-4 py-3">Product</th><th class="px-4 py-3">Creator / owner</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Chain</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
+    <tbody class="divide-y divide-gray-100">
+    {% for p in page_obj %}
+    <tr>
+        <td class="px-4 py-3"><a href="{{ p.get_absolute_url }}" class="flex items-center gap-3">{% if p.main_image %}<img src="{{ p.main_image }}" class="w-10 h-10 rounded object-cover" alt="">{% endif %}<div><p class="font-semibold">{{ p.name }}</p><p class="text-xs text-gray-500 mono">{{ p.unique_code }}</p></div></a></td>
+        <td class="px-4 py-3 text-xs">{{ p.creator.display_name }}{% if p.current_owner_id != p.creator_id %}<br><span class="text-gray-500">→ {{ p.current_owner.display_name }}</span>{% endif %}</td>
+        <td class="px-4 py-3">¥{{ p.current_price|yen }}</td>
+        <td class="px-4 py-3"><span class="badge {{ p.status|status_color }}">{{ p.get_status_display }}</span></td>
+        <td class="px-4 py-3">{% if p.pk in minted_ids %}<span class="badge bg-emerald-100 text-emerald-700"><i class="fas fa-cube mr-1"></i>Minted</span>{% elif p.is_approved %}<form method="post" action="{% url 'panel:blockchain_sync_product' p.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="text-xs text-emerald-700 hover:underline">Mint now</button></form>{% else %}<span class="text-xs text-gray-400">—</span>{% endif %}</td>
+        <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+            <a href="{% url 'panel:product_logs' p.pk %}" class="text-xs text-indigo-600 hover:underline">Logs</a>
+            {% if p.status == 'pending_approval' %}
+            <form method="post" action="{% url 'panel:approve_product' p.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="text-xs text-green-600 hover:underline">Approve</button></form>
+            {% elif p.status != 'pending_sale' %}
+            <form method="post" action="{% url 'panel:toggle_product' p.pk %}" class="inline">{% csrf_token %}<button class="text-xs text-gray-600 hover:underline">{% if p.is_listed %}Unlist{% else %}List{% endif %}</button></form>
+            {% endif %}
+            <form method="post" action="{% url 'panel:delete_product' p.pk %}" class="inline" x-data @submit="if(!confirm('Delete {{ p.unique_code }}?')) $event.preventDefault()">{% csrf_token %}<button class="text-xs text-red-600 hover:underline">Delete</button></form>
+        </td>
+    </tr>
+    {% empty %}<tr><td colspan="6" class="p-10 text-center text-gray-500">No products.</td></tr>{% endfor %}
+    </tbody>
+</table>
+</div>
+{% paginate page_obj %}
+{% endblock %}

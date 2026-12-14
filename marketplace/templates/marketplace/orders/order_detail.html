@@ -1,0 +1,43 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Order #{{ transfer.pk }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <a href="{% url 'orders:my_orders' %}" class="text-sm text-gray-500 hover:text-indigo-600"><i class="fas fa-arrow-left mr-1"></i> My orders</a>
+    <div class="flex items-center justify-between mt-3 mb-6">
+        <h1 class="text-3xl font-bold text-gray-900">Order #{{ transfer.pk }}</h1>
+        <span class="badge {{ transfer.status|status_color }} text-sm">{{ transfer.get_status_display }}</span>
+    </div>
+    {% include "marketplace/orders/_order_steps.html" %}
+    <div class="grid md:grid-cols-3 gap-6">
+        <div class="md:col-span-2 space-y-6">
+            <div class="card p-6 flex gap-4">
+                {% if product.main_image %}<img src="{{ product.main_image }}" class="w-24 h-24 rounded-xl object-cover" alt="">{% endif %}
+                <div><a href="{{ product.get_absolute_url }}" class="text-lg font-semibold hover:text-indigo-600">{{ product.name }}</a>
+                    <p class="text-sm text-gray-500 mono">{{ product.unique_code }}</p>
+                    <p class="text-sm text-gray-600 mt-1">Seller: {{ seller.display_name }}</p></div>
+            </div>
+            <div class="card p-6 text-sm space-y-2">
+                <div class="flex justify-between"><span class="text-gray-500">Price paid</span><span class="font-semibold">¥{{ transfer.sale_price|yen }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Ordered</span><span>{{ transfer.created_at|date:"M d, Y H:i" }}</span></div>
+                {% if transfer.completed_at %}<div class="flex justify-between"><span class="text-gray-500">Completed</span><span>{{ transfer.completed_at|date:"M d, Y H:i" }}</span></div>{% endif %}
+                {% if transfer.tracking_number %}<div class="flex justify-between"><span class="text-gray-500">Shipping</span><span>{{ transfer.shipping_carrier }} · <span class="mono">{{ transfer.tracking_number }}</span></span></div>{% endif %}
+                {% if transfer.verification_notes %}<div class="pt-2 border-t"><span class="text-gray-500">Notes:</span> {{ transfer.verification_notes }}</div>{% endif %}
+            </div>
+            {% if transfer.status == 'pending_payment' %}
+            <a href="{% url 'orders:upload_receipt' transfer.pk %}" class="btn-primary"><i class="fas fa-receipt"></i> Upload payment receipt</a>
+            {% endif %}
+            {% if transfer.download_token and product.digital_file %}
+            <a href="{% url 'orders:download' transfer.download_token %}" class="btn-primary"><i class="fas fa-download"></i> Download file (until {{ transfer.download_expires|date:"M d" }})</a>
+            {% endif %}
+            {% if transfer.status == 'completed' %}
+            <div class="flex gap-3">
+                <a href="{{ product.get_absolute_url }}#reviews" class="btn-secondary"><i class="fas fa-star"></i> Review this piece</a>
+                <a href="{% url 'products:resell' product.unique_code %}" class="btn-secondary"><i class="fas fa-redo"></i> Resell</a>
+            </div>
+            {% endif %}
+        </div>
+        <div>{% include "marketplace/orders/_chain_box.html" %}</div>
+    </div>
+</div>
+{% endblock %}

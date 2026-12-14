@@ -1,0 +1,36 @@
+{% extends "base/base.html" %}
+{% block title %}Admin · {% block panel_title %}Dashboard{% endblock %} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row gap-8">
+    <aside class="lg:w-60 flex-shrink-0">
+        <div class="card p-3 lg:sticky lg:top-24">
+            <p class="px-3 pt-2 pb-3 text-xs font-semibold uppercase tracking-wider text-gray-400"><i class="fas fa-shield-alt mr-1"></i> Admin panel</p>
+            {% with p=request.resolver_match.url_name %}
+            <nav class="space-y-0.5 text-sm">
+                <a href="{% url 'panel:dashboard' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'dashboard' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-gauge w-5 mr-2"></i>Dashboard</a>
+                <a href="{% url 'panel:pending_products' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'pending_products' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-hourglass-half w-5 mr-2"></i>Approvals{% if pending_count %}<span class="ml-auto badge bg-yellow-100 text-yellow-700">{{ pending_count }}</span>{% endif %}</a>
+                <a href="{% url 'panel:products' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'products' or p == 'product_logs' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-box w-5 mr-2"></i>Products</a>
+                <a href="{% url 'panel:users' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'users' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-users w-5 mr-2"></i>Users</a>
+                <a href="{% url 'panel:transfers' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'transfers' or p == 'transfer_detail' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-exchange-alt w-5 mr-2"></i>Transfers</a>
+                <a href="{% url 'panel:seller_payouts' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'seller_payouts' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-hand-holding-usd w-5 mr-2"></i>Seller payouts{% if pending_seller_payouts %}<span class="ml-auto badge bg-orange-100 text-orange-700">{{ pending_seller_payouts }}</span>{% endif %}</a>
+                <a href="{% url 'panel:payouts' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'payouts' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-crown w-5 mr-2"></i>Royalty payouts</a>
+                <div class="pt-2 mt-2 border-t border-gray-100"></div>
+                <a href="{% url 'panel:blockchain' %}" class="flex items-center px-3 py-2 rounded-lg {% if 'blockchain' in p %}bg-emerald-50 text-emerald-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-link w-5 mr-2"></i>Blockchain</a>
+                <a href="{% url 'labels:admin_labels' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'admin_labels' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-shield-halved w-5 mr-2"></i>Security labels</a>
+                <a href="{% url 'labels:lab' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'lab' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-flask w-5 mr-2"></i>Decoder lab</a>
+                <a href="{% url 'panel:analytics' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'analytics' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-chart-line w-5 mr-2"></i>Analytics</a>
+                <a href="{% url 'panel:reports' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'reports' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-file-csv w-5 mr-2"></i>Reports</a>
+                <a href="{% url 'panel:activity_logs' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'activity_logs' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-list-ul w-5 mr-2"></i>Activity log</a>
+                <a href="{% url 'panel:categories' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'categories' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-tags w-5 mr-2"></i>Categories</a>
+                <a href="{% url 'panel:announcements' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'announcements' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-bullhorn w-5 mr-2"></i>Announcements</a>
+                <a href="{% url 'panel:settings' %}" class="flex items-center px-3 py-2 rounded-lg {% if p == 'settings' %}bg-indigo-50 text-indigo-700 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}"><i class="fas fa-cog w-5 mr-2"></i>Settings</a>
+                <a href="{% url 'admin:index' %}" class="flex items-center px-3 py-2 rounded-lg text-gray-400 hover:bg-gray-50"><i class="fas fa-database w-5 mr-2"></i>Database admin</a>
+            </nav>
+            {% endwith %}
+        </div>
+    </aside>
+    <section class="flex-1 min-w-0">
+        {% block panel %}{% endblock %}
+    </section>
+</div>
+{% endblock %}

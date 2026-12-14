@@ -1,0 +1,9 @@
+{% extends "base/base.html" %}
+{% block title %}My Orders — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-8"><i class="fas fa-shopping-bag text-indigo-500 mr-2"></i>My Orders</h1>
+    {% if orders %}{% include "marketplace/orders/_order_table.html" with rows=orders role="buyer" %}
+    {% else %}<div class="card p-16 text-center text-gray-500"><i class="fas fa-shopping-bag text-5xl text-gray-300 mb-4"></i><p>No orders yet.</p><a href="{% url 'products:browse' %}" class="btn-primary mt-4">Browse ceramics</a></div>{% endif %}
+</div>
+{% endblock %}

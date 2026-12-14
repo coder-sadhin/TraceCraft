@@ -1,0 +1,41 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Dashboard — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <h1 class="text-3xl font-bold text-gray-900">Welcome back, {{ request.user.profile.name|default:request.user.display_name }}</h1>
+    <p class="text-gray-500 mt-1">Here's what's happening with your ceramics.</p>
+
+    <div class="mt-8 grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <a href="{% url 'products:my_products' %}" class="card p-5 hover-lift"><p class="text-sm text-gray-500">Owned</p><p class="text-2xl font-bold">{{ owned_count }}</p><p class="text-xs text-gray-400">{{ listed_count }} listed</p></a>
+        <a href="{% url 'products:my_products' %}" class="card p-5 hover-lift"><p class="text-sm text-gray-500">Created</p><p class="text-2xl font-bold">{{ created_count }}</p></a>
+        <a href="{% url 'orders:my_orders' %}" class="card p-5 hover-lift"><p class="text-sm text-gray-500">Orders</p><p class="text-2xl font-bold">{{ orders_count }}</p></a>
+        <a href="{% url 'orders:my_sales' %}" class="card p-5 hover-lift"><p class="text-sm text-gray-500">Sales earnings</p><p class="text-2xl font-bold text-green-600">¥{{ sales_total|yen }}</p></a>
+        <a href="{% url 'royalties:dashboard' %}" class="card p-5 hover-lift"><p class="text-sm text-gray-500">Royalties</p><p class="text-2xl font-bold text-amber-600">¥{{ royalties_total|yen }}</p></a>
+    </div>
+
+    <div class="mt-8 grid lg:grid-cols-2 gap-6">
+        <div class="card p-6">
+            <h2 class="font-semibold mb-4"><i class="fas fa-tasks text-indigo-500 mr-2"></i>Needs your attention</h2>
+            <ul class="space-y-3 text-sm">
+                {% for t in to_verify %}<li class="flex justify-between items-center"><span>Verify payment from {{ t.to_user.display_name }} for <strong>{{ t.product.name }}</strong></span><a href="{% url 'orders:verify_receipt' t.pk %}" class="btn-primary text-xs py-1.5 px-3">Verify</a></li>{% endfor %}
+                {% for t in to_pay %}<li class="flex justify-between items-center"><span>Upload your receipt for <strong>{{ t.product.name }}</strong></span><a href="{% url 'orders:upload_receipt' t.pk %}" class="btn-primary text-xs py-1.5 px-3">Upload</a></li>{% endfor %}
+                {% for p in pending_products %}<li class="flex justify-between items-center"><span><strong>{{ p.name }}</strong> is awaiting admin approval</span><span class="badge bg-yellow-100 text-yellow-700">Pending</span></li>{% endfor %}
+                {% if not to_verify and not to_pay and not pending_products %}<li class="text-gray-500">All caught up <i class="fas fa-check text-green-500 ml-1"></i></li>{% endif %}
+            </ul>
+        </div>
+        <div class="card p-6">
+            <div class="flex justify-between mb-4"><h2 class="font-semibold"><i class="fas fa-bell text-indigo-500 mr-2"></i>Recent notifications</h2><a href="{% url 'notifications:list' %}" class="text-sm text-indigo-600">All</a></div>
+            <ul class="space-y-3 text-sm">
+                {% for n in recent_notifications %}<li><p class="font-medium {% if not n.is_read %}text-gray-900{% else %}text-gray-600{% endif %}">{{ n.title }}</p><p class="text-gray-500 text-xs">{{ n.message|truncatechars:90 }} · {{ n.created_at|timesince }} ago</p></li>
+                {% empty %}<li class="text-gray-500">No notifications yet.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+    <div class="mt-8 flex flex-wrap gap-3">
+        <a href="{% url 'products:list' %}" class="btn-primary"><i class="fas fa-plus"></i> List a new piece</a>
+        <a href="{% url 'customauth:profile' %}" class="btn-secondary"><i class="fas fa-user"></i> Edit profile</a>
+        {% if request.user.is_admin %}<a href="{% url 'panel:dashboard' %}" class="btn-secondary"><i class="fas fa-shield-alt"></i> Admin panel</a>{% endif %}
+    </div>
+</div>
+{% endblock %}

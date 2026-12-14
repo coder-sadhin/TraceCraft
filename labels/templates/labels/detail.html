@@ -1,0 +1,65 @@
+{% extends "base/base.html" %}
+{% load static %}
+{% block title %}Label {{ label.formatted_code }} — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <a href="{% url 'labels:studio' %}" class="text-sm text-gray-500 hover:text-gray-900"><i class="fas fa-arrow-left mr-1"></i> Label studio</a>
+    <div class="grid lg:grid-cols-2 gap-10 mt-4">
+        <div>
+            <div class="card p-6 sand-bg">
+                <div class="grid grid-cols-2 gap-4">
+                    <figure><img src="{% static 'logo/label-original.png' %}" class="rounded-2xl w-full shadow" alt="Original"><figcaption class="text-center text-xs text-gray-500 mt-2">Original emblem</figcaption></figure>
+                    <figure><img src="{{ label.encoded_image.url }}" class="rounded-2xl w-full shadow" alt="Encoded"><figcaption class="text-center text-xs text-gray-500 mt-2">This label (hidden code)</figcaption></figure>
+                </div>
+                <dl class="grid grid-cols-4 gap-3 mt-6 text-center text-sm">
+                    <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">Size</dt><dd class="font-semibold">{{ label_mm|floatformat:1 }} mm</dd></div>
+                    <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">PSNR</dt><dd class="font-semibold">{{ label.quality.psnr }} dB</dd></div>
+                    <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">SSIM</dt><dd class="font-semibold">{{ label.quality.ssim }}</dd></div>
+                    <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">ΔE avg</dt><dd class="font-semibold">{{ label.quality.delta_e_mean }}</dd></div>
+                </dl>
+            </div>
+        </div>
+        <div class="space-y-5">
+            <div>
+                <span class="badge {% if label.status == 'revoked' %}bg-red-100 text-red-700{% elif label.status == 'printed' %}bg-emerald-100 text-emerald-700{% else %}bg-indigo-50 text-indigo-700{% endif %}">{{ label.get_status_display }}</span>
+                <h1 class="text-4xl font-semibold text-gray-900 mt-3">{{ label.product.name }}</h1>
+                <p class="text-gray-500 mt-1"><span class="mono">{{ label.product.unique_code }}</span> · issued {{ label.created_at|date:"M j, Y" }}</p>
+            </div>
+            <div class="card p-5">
+                <p class="text-xs uppercase tracking-wider text-gray-500">Hidden security code <span class="normal-case tracking-normal">(not printed — only for your records)</span></p>
+                <p class="mono text-3xl font-semibold text-gray-900 mt-1">{{ label.formatted_code }}</p>
+                <p class="text-xs text-gray-500 mt-2">{% if label.anchor_tx %}<i class="fas fa-link text-emerald-500"></i> Anchored on {{ label.anchor_network }} · <span class="mono">{{ label.anchor_tx|truncatechars:22 }}</span>{% else %}<i class="fas fa-triangle-exclamation text-amber-500"></i> Not anchored on-chain yet{% endif %}</p>
+                {% if not label.anchor_tx and label.status != 'revoked' %}<form method="post" action="{% url 'labels:anchor' label.pk %}" class="mt-2">{% csrf_token %}<button class="text-xs text-indigo-600 hover:underline">Anchor now</button></form>{% endif %}
+            </div>
+            {% if label.status != 'revoked' %}
+            <div class="card p-5 space-y-3">
+                <p class="font-semibold text-gray-900"><i class="fas fa-print mr-2 text-indigo-600"></i>Print</p>
+                <div class="flex flex-wrap gap-2">
+                    <a href="{% url 'labels:download_sheet' label.pk %}?copies=12" class="btn-primary"><i class="fas fa-file-pdf"></i> A4 sheet (PDF)</a>
+                    <a href="{% url 'labels:download_png' label.pk %}" class="btn-secondary"><i class="fas fa-image"></i> PNG · 300 DPI</a>
+                </div>
+                <ul class="text-xs text-gray-500 space-y-1 list-disc ml-4">
+                    <li>Print at <strong>100% / Actual size</strong> — turn off "Fit to page".</li>
+                    <li>Use colour mode, best quality; matte paper or sticker paper works best.</li>
+                    <li>Test it: photograph a printed label on the <a href="{% url 'labels:verify' %}" class="text-indigo-600">verify page</a>.</li>
+                </ul>
+            </div>
+            <form method="post" action="{% url 'labels:revoke' label.pk %}" class="card p-5" x-data="{ open: false }" @submit="if(!confirm('Revoke this label? Scans will show as suspicious.')) $event.preventDefault()">{% csrf_token %}
+                <button type="button" @click="open = !open" class="text-sm text-red-600 font-semibold"><i class="fas fa-ban mr-1"></i> Revoke label (lost, damaged or copied)</button>
+                <div x-show="open" x-cloak class="mt-3 flex gap-2"><input name="reason" class="input" placeholder="Reason"><button class="btn-danger text-sm">Revoke</button></div>
+            </form>
+            {% else %}
+            <div class="card p-5 text-sm text-red-700 bg-red-50 border-red-200">Revoked {{ label.revoked_at|date:"M j, Y" }}{% if label.revoke_reason %}: {{ label.revoke_reason }}{% endif %}.
+                <form method="post" action="{% url 'labels:issue' label.product.unique_code %}" class="mt-3">{% csrf_token %}<button class="btn-primary text-sm">Issue a new label</button></form></div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="card mt-10 overflow-x-auto">
+        <div class="p-5 border-b"><h2 class="font-sans font-semibold">Scan history ({{ label.scan_count }})</h2></div>
+        <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+            {% for s in scans %}<tr><td class="px-5 py-3 text-gray-500">{{ s.created_at|date:"M j, Y H:i" }}</td><td class="px-5 py-3"><span class="badge {% if s.result == 'genuine' %}bg-emerald-100 text-emerald-700{% elif s.result == 'suspicious' %}bg-amber-100 text-amber-700{% else %}bg-gray-100 text-gray-600{% endif %}">{{ s.get_result_display }}</span></td><td class="px-5 py-3 text-gray-500">{{ s.get_source_display }}</td><td class="px-5 py-3 mono text-xs text-gray-400">{{ s.ip_address|default:"" }}</td></tr>
+            {% empty %}<tr><td class="p-8 text-center text-gray-500">Not scanned yet.</td></tr>{% endfor %}
+        </tbody></table>
+    </div>
+</div>
+{% endblock %}

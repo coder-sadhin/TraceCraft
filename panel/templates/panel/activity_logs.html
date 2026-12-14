@@ -1,0 +1,10 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Activity log{% endblock %}
+{% block panel %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Activity log</h1>
+    <form method="get"><select name="type" onchange="this.form.submit()" class="input py-2"><option value="">All types</option>{% for t in types %}<option value="{{ t }}" {% if activity_type == t %}selected{% endif %}>{{ t|humanize_key }}</option>{% endfor %}</select></form>
+</div>
+{% include "panel/_activity_rows.html" with show_product=True %}
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Seller payouts{% endblock %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-1">Seller payouts</h1>
+<p class="text-gray-500 text-sm mb-6">Completed sales where the platform still owes the seller. Total outstanding: <strong class="text-gray-900">¥{{ total_pending|yen }}</strong></p>
+<div class="space-y-4">
+{% for t in transfers %}
+<div class="card p-5 flex flex-col lg:flex-row gap-4 lg:items-center">
+    <div class="flex-1">
+        <p class="font-semibold">{{ t.from_user.display_name }} <span class="text-gray-400 font-normal">sold</span> {{ t.product.name }}</p>
+        <p class="text-xs text-gray-500">#{{ t.pk }} · completed {{ t.completed_at|date:"M d, Y" }} · sale ¥{{ t.sale_price|yen }} − fee ¥{{ t.platform_fee|yen }} − royalty ¥{{ t.royalty_amount|yen }}</p>
+        {% if t.from_user.profile.bank_details %}<p class="text-xs text-gray-600 mt-1 whitespace-pre-line bg-gray-50 rounded p-2">{{ t.from_user.profile.bank_details }}</p>{% else %}<p class="text-xs text-amber-600 mt-1">Seller has no bank details on file.</p>{% endif %}
+    </div>
+    <div class="text-2xl font-bold text-green-600">¥{{ t.seller_receives|yen }}</div>
+    <form method="post" action="{% url 'panel:pay_seller' t.pk %}" class="flex gap-2">{% csrf_token %}
+        <input name="notes" placeholder="Reference / notes" class="input py-2 text-sm">
+        <button class="btn-primary text-sm whitespace-nowrap"><i class="fas fa-check"></i> Mark paid</button>
+    </form>
+</div>
+{% empty %}<div class="card p-12 text-center text-gray-500">No outstanding seller payouts.</div>{% endfor %}
+</div>
+{% if recent_paid %}
+<h2 class="font-semibold text-gray-900 mt-10 mb-3">Recently paid</h2>
+<div class="card divide-y text-sm">{% for t in recent_paid %}<div class="p-3 flex justify-between"><span>{{ t.from_user.display_name }} · {{ t.product.name }}</span><span class="text-gray-500">¥{{ t.seller_receives|yen }} · {{ t.seller_paid_at|date:"M d, Y" }}</span></div>{% endfor %}</div>
+{% endif %}
+{% endblock %}

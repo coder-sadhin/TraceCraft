@@ -1,0 +1,48 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Checkout — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+    <div class="grid lg:grid-cols-5 gap-8">
+        <div class="lg:col-span-3 space-y-6">
+            <div class="card p-6 flex gap-4">
+                {% if product.main_image %}<img src="{{ product.main_image }}" class="w-28 h-28 rounded-xl object-cover" alt="">{% endif %}
+                <div>
+                    <h2 class="text-lg font-semibold">{{ product.name }}</h2>
+                    <p class="text-sm text-gray-500 mono">{{ product.unique_code }}</p>
+                    <p class="text-sm text-gray-600 mt-2">Seller: <strong>{{ seller.display_name }}</strong> · Potter: {{ product.creator.display_name }}</p>
+                    <p class="text-sm text-gray-600">{{ product.get_condition_display }}{% if product.clay_body %} · {{ product.get_clay_body_display }}{% endif %}</p>
+                </div>
+            </div>
+            {% include "marketplace/orders/_payment_info.html" %}
+            <div class="card p-6 text-sm text-gray-600">
+                <h3 class="font-semibold text-gray-900 mb-2">What happens next</h3>
+                <ol class="list-decimal ml-5 space-y-1">
+                    <li>Confirm the order — the piece is reserved for you.</li>
+                    <li>Pay the amount and upload your payment receipt.</li>
+                    <li>The receipt is verified, ownership moves to you and the transfer is recorded on the blockchain.</li>
+                </ol>
+            </div>
+        </div>
+        <div class="lg:col-span-2">
+            <div class="card p-6 sticky top-24">
+                <h2 class="font-semibold text-gray-900 mb-4">Order summary</h2>
+                <dl class="space-y-3 text-sm">
+                    <div class="flex justify-between"><dt class="text-gray-600">Price</dt><dd class="font-semibold">¥{{ breakdown.price|yen }}</dd></div>
+                    <div class="flex justify-between text-gray-500"><dt>incl. platform fee ({{ breakdown.platform_fee_percent|floatformat:"-2" }}%)</dt><dd>¥{{ breakdown.platform_fee|yen }}</dd></div>
+                    {% if breakdown.royalty_amount %}
+                    <div class="flex justify-between text-gray-500"><dt>incl. potter royalty ({{ breakdown.royalty_percent|floatformat:"-2" }}%)</dt><dd>¥{{ breakdown.royalty_amount|yen }}</dd></div>
+                    {% endif %}
+                    <div class="flex justify-between text-gray-500"><dt>Seller receives</dt><dd>¥{{ breakdown.seller_receives|yen }}</dd></div>
+                    <div class="border-t pt-3 flex justify-between text-lg"><dt class="font-semibold">You pay</dt><dd class="font-bold text-indigo-600">¥{{ breakdown.price|yen }}</dd></div>
+                </dl>
+                <form method="post" action="{% url 'orders:confirm_checkout' product.unique_code %}" class="mt-6">{% csrf_token %}
+                    <button class="btn-primary w-full py-3"><i class="fas fa-lock"></i> Confirm order</button>
+                </form>
+                <a href="{{ product.get_absolute_url }}" class="block text-center text-sm text-gray-500 mt-3 hover:underline">Cancel</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

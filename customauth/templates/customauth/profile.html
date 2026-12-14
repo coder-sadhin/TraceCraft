@@ -1,0 +1,48 @@
+{% extends "base/base.html" %}
+{% block title %}My Profile — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div class="flex items-center gap-4">
+            {% if profile_user.avatar_url %}<img src="{{ profile_user.avatar_url }}" class="w-16 h-16 rounded-full object-cover" alt="">
+            {% else %}<div class="w-16 h-16 rounded-full gradient-bg text-white text-2xl font-bold flex items-center justify-center">{{ profile_user.initial }}</div>{% endif %}
+            <div><h1 class="text-2xl font-bold text-gray-900">{{ profile_user.display_name }}</h1><p class="text-gray-500 text-sm">{{ profile_user.email }}{% if profile_user.wallet %} · <span class="mono" title="{{ profile_user.wallet.address }}">wallet {{ profile_user.wallet.short_address }}</span>{% endif %}</p></div>
+        </div>
+        <div class="flex gap-2">
+            {% if profile_user.username %}<a href="{% url 'users:public_profile' profile_user.username %}" class="btn-secondary text-sm"><i class="fas fa-store"></i> Public page</a>{% endif %}
+            <a href="{% url 'customauth:change_password' %}" class="btn-secondary text-sm"><i class="fas fa-key"></i> Password</a>
+        </div>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="space-y-6">
+        {% csrf_token %}
+        <div class="card p-6 space-y-5">
+            <h2 class="font-semibold"><i class="fas fa-user text-indigo-500 mr-2"></i>Profile</h2>
+            <div class="grid sm:grid-cols-2 gap-5">
+                {% include "marketplace/products/_field.html" with field=form.username %}
+                {% include "marketplace/products/_field.html" with field=form.full_name %}
+                {% include "marketplace/products/_field.html" with field=form.phone %}
+                <div><label class="form-label">Profile photo</label><input type="file" name="profile_image" accept="image/*" class="text-sm">{% for e in form.profile_image.errors %}<p class="form-error">{{ e }}</p>{% endfor %}</div>
+            </div>
+            {% include "marketplace/products/_field.html" with field=form.bio %}
+            {% include "marketplace/products/_field.html" with field=form.address %}
+        </div>
+        <div class="card p-6 space-y-5">
+            <h2 class="font-semibold"><i class="fas fa-university text-indigo-500 mr-2"></i>Payment details <span class="text-xs text-gray-500 font-normal">(used by the platform to pay out your sales and royalties)</span></h2>
+            {% include "marketplace/products/_field.html" with field=form.bank_details %}
+            <div class="flex items-center gap-4">
+                {% if profile_user.profile.payment_qr %}<img src="{{ profile_user.profile.payment_qr.url }}" class="w-24 h-24 rounded-lg border object-contain" alt="">{% endif %}
+                <div><label class="form-label">Payment QR code</label><input type="file" name="payment_qr" accept="image/*" class="text-sm">{% for e in form.payment_qr.errors %}<p class="form-error">{{ e }}</p>{% endfor %}</div>
+            </div>
+        </div>
+        <div class="flex justify-end"><button class="btn-primary"><i class="fas fa-save"></i> Save profile</button></div>
+    </form>
+    {% if not profile_user.is_admin %}
+    <div class="card p-6 mt-10 border-red-200" x-data="{ open: false }">
+        <h2 class="font-semibold text-red-700">Delete account</h2>
+        <p class="text-sm text-gray-600 mt-1">Your personal data is removed. Products and sales stay in the traceability history under an anonymous name.</p>
+        <button type="button" @click="open = !open" class="mt-3 text-sm text-red-600 hover:underline">I want to delete my account</button>
+        <form x-show="open" x-cloak method="post" action="{% url 'customauth:delete_account' %}" class="mt-3">{% csrf_token %}<button class="btn-danger text-sm">Permanently delete my account</button></form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

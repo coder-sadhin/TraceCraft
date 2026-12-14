@@ -1,0 +1,30 @@
+{% extends "base/base.html" %}
+{% load static %}
+{% block title %}Security labels — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+        <div><p class="eyebrow">Label studio</p><h1 class="text-4xl font-semibold text-gray-900 mt-2">Security labels</h1>
+            <p class="text-gray-600 mt-2 max-w-2xl">Each item gets one unique invisible-code emblem. Print it at 100% scale on a colour printer and attach it to the piece (base, box or tag).</p></div>
+        <img src="{% static 'logo/label-original.png' %}" alt="" class="w-20 h-20 rounded-2xl shadow hidden sm:block">
+    </div>
+    <div class="card overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-5 py-3">Item</th><th class="px-5 py-3">Label</th><th class="px-5 py-3">Scans</th><th class="px-5 py-3 text-right"></th></tr></thead>
+            <tbody class="divide-y divide-gray-100">
+            {% for row in rows %}
+            <tr>
+                <td class="px-5 py-4"><a href="{{ row.product.get_absolute_url }}" class="flex items-center gap-3">{% if row.product.main_image %}<img src="{{ row.product.main_image }}" class="w-12 h-12 rounded-xl object-cover" alt="">{% endif %}<span><span class="block font-semibold text-gray-900">{{ row.product.name }}</span><span class="mono text-xs text-gray-500">{{ row.product.unique_code }}</span></span></a></td>
+                <td class="px-5 py-4">{% if row.label %}<span class="badge {% if row.label.status == 'printed' %}bg-emerald-100 text-emerald-700{% else %}bg-indigo-50 text-indigo-700{% endif %}">{{ row.label.get_status_display }}</span>{% else %}<span class="text-gray-400">None</span>{% endif %}</td>
+                <td class="px-5 py-4">{{ row.label.scan_count|default:"—" }}</td>
+                <td class="px-5 py-4 text-right">
+                    {% if row.label %}<a href="{{ row.label.get_absolute_url }}" class="btn-secondary text-xs py-1.5 px-4"><i class="fas fa-print"></i> Open</a>
+                    {% elif row.can_issue %}<form method="post" action="{% url 'labels:issue' row.product.unique_code %}">{% csrf_token %}<button class="btn-primary text-xs py-1.5 px-4"><i class="fas fa-shield-halved"></i> Create label</button></form>{% endif %}
+                </td>
+            </tr>
+            {% empty %}<tr><td colspan="4" class="p-12 text-center text-gray-500">No approved items yet. Labels can be created once an item is approved.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

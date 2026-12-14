@@ -1,0 +1,74 @@
+{% extends "base/base.html" %}
+{% block title %}{% if mode == 'edit' %}Edit {{ product.name }}{% else %}Sell a Piece{% endif %} — {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div class="mb-8">
+        <h1 class="text-3xl font-bold text-gray-900">{% if mode == 'edit' %}Edit {{ product.name }}{% else %}List a Ceramic Piece{% endif %}</h1>
+        <p class="text-gray-600 mt-1">{% if mode == 'edit' %}<span class="mono">{{ product.unique_code }}</span>{% else %}After admin approval your piece is listed and minted on the blockchain.{% endif %}</p>
+    </div>
+    {% if form.non_field_errors %}<div class="mb-4 rounded-lg bg-red-50 border border-red-200 p-4 text-sm text-red-700">{{ form.non_field_errors }}</div>{% endif %}
+    <form method="post" enctype="multipart/form-data" class="space-y-6">
+        {% csrf_token %}
+        <div class="card p-6 space-y-5">
+            <h2 class="font-semibold text-gray-900"><i class="fas fa-info-circle text-indigo-500 mr-2"></i>Basics</h2>
+            {% include "marketplace/products/_field.html" with field=form.name %}
+            {% include "marketplace/products/_field.html" with field=form.description %}
+            <div class="grid sm:grid-cols-2 gap-5">
+                {% include "marketplace/products/_field.html" with field=form.category %}
+                {% include "marketplace/products/_field.html" with field=form.product_type %}
+            </div>
+        </div>
+        <div class="card p-6 space-y-5">
+            <h2 class="font-semibold text-gray-900"><i class="fas fa-fire-alt text-orange-500 mr-2"></i>Ceramic details</h2>
+            <div class="grid sm:grid-cols-2 gap-5">
+                {% include "marketplace/products/_field.html" with field=form.clay_body %}
+                {% include "marketplace/products/_field.html" with field=form.firing_technique %}
+                {% include "marketplace/products/_field.html" with field=form.glaze %}
+                {% include "marketplace/products/_field.html" with field=form.makers_mark %}
+                {% include "marketplace/products/_field.html" with field=form.dimensions %}
+                {% include "marketplace/products/_field.html" with field=form.weight %}
+                {% include "marketplace/products/_field.html" with field=form.location %}
+                {% include "marketplace/products/_field.html" with field=form.condition %}
+            </div>
+            {% include "marketplace/products/_field.html" with field=form.condition_description %}
+        </div>
+        <div class="card p-6 space-y-5">
+            <h2 class="font-semibold text-gray-900"><i class="fas fa-yen-sign text-green-600 mr-2"></i>Pricing</h2>
+            <div class="grid sm:grid-cols-2 gap-5">
+                {% include "marketplace/products/_field.html" with field=form.current_price %}
+                {% include "marketplace/products/_field.html" with field=form.royalty_percentage %}
+            </div>
+            <p class="text-xs text-gray-500">The royalty (0–20%) is paid to you every time this piece is resold by a later owner.</p>
+        </div>
+        <div class="card p-6">
+            <h2 class="font-semibold text-gray-900 mb-4"><i class="fas fa-images text-purple-500 mr-2"></i>Photos</h2>
+            {% if mode == 'edit' and product.images.all %}
+            <p class="text-sm text-gray-600 mb-2">Current photos (tick to remove):</p>
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-4">
+                {% for img in product.images.all %}
+                <label class="relative block aspect-square rounded-lg overflow-hidden border cursor-pointer">
+                    <img src="{{ img.image.url }}" class="w-full h-full object-cover" alt="">
+                    <input type="checkbox" name="remove_image" value="{{ img.pk }}" class="absolute top-1 right-1 h-4 w-4">
+                </label>
+                {% endfor %}
+            </div>
+            {% endif %}
+            <div class="grid sm:grid-cols-3 gap-4">
+                {% for n in "123" %}
+                <label class="block border-2 border-dashed border-gray-300 rounded-xl p-4 text-center cursor-pointer hover:border-indigo-400 transition" x-data="{ name: '' }">
+                    <i class="fas fa-cloud-upload-alt text-2xl text-gray-400"></i>
+                    <p class="text-sm text-gray-600 mt-1" x-text="name || '{% if n == '1' %}Main photo{% else %}Photo {{ n }}{% endif %}'"></p>
+                    <input type="file" name="image{{ n }}" accept="image/*" class="hidden" @change="name = $event.target.files[0]?.name || ''">
+                </label>
+                {% endfor %}
+            </div>
+            <p class="text-xs text-gray-500 mt-2">PNG, JPG, GIF or WEBP, max 5 MB each.</p>
+        </div>
+        <div class="flex justify-end gap-3">
+            <a href="{% if mode == 'edit' %}{{ product.get_absolute_url }}{% else %}{% url 'products:my_products' %}{% endif %}" class="btn-secondary">Cancel</a>
+            <button type="submit" class="btn-primary"><i class="fas fa-check"></i> {% if mode == 'edit' %}Save changes{% else %}Submit for review{% endif %}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base/base.html" %}
+{% load static %}
+{% block title %}Verify a label — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid lg:grid-cols-2 gap-12 items-center">
+    <div>
+        <p class="eyebrow">Anti-counterfeit check</p>
+        <h1 class="text-5xl font-semibold text-gray-900 mt-2 leading-tight">Is your piece genuine?</h1>
+        <p class="text-gray-600 mt-4 text-lg">Take a photo of the TraceCraft emblem on your ceramic. We read the code hidden invisibly in its colours and check it against the item's blockchain record.</p>
+        <ul class="mt-8 space-y-4 text-sm text-gray-700">
+            <li class="flex gap-3"><span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fas fa-sun"></i></span><span><strong>Good, even light.</strong> Daylight or a bright room; avoid glare and shadows on the label.</span></li>
+            <li class="flex gap-3"><span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fas fa-expand"></i></span><span><strong>Fill the frame.</strong> Hold the phone 10–20 cm away so the label covers most of the photo.</span></li>
+            <li class="flex gap-3"><span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fas fa-hand"></i></span><span><strong>Hold steady.</strong> Tap to focus first; a sharp photo decodes best.</span></li>
+        </ul>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="card p-6 sm:p-8" x-data="{ preview: '', busy: false }" @submit="busy = true">
+        {% csrf_token %}
+        <label class="block relative aspect-square rounded-3xl overflow-hidden cursor-pointer border-2 border-dashed border-gray-300 hover:border-indigo-400 transition bg-gray-50">
+            <template x-if="!preview">
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
+                    <img src="{% static 'logo/label-original.png' %}" alt="" class="w-32 h-32 rounded-2xl opacity-80 shadow">
+                    <p class="font-semibold text-gray-900 mt-5"><i class="fas fa-camera mr-2"></i>Take or choose a photo</p>
+                    <p class="text-sm text-gray-500 mt-1">of the emblem attached to your piece</p>
+                </div>
+            </template>
+            <img x-show="preview" :src="preview" class="absolute inset-0 w-full h-full object-contain bg-black" alt="">
+            <div x-show="busy" x-cloak class="absolute inset-0 bg-black/40">
+                <div class="absolute left-[8%] right-[8%] h-1 bg-indigo-400 shadow-[0_0_20px_4px_rgba(210,118,80,.8)] animate-scan"></div>
+            </div>
+            <input type="file" name="photo" accept="image/*" capture="environment" required class="hidden"
+                   @change="const f = $event.target.files[0]; if (f) preview = URL.createObjectURL(f)">
+        </label>
+        <button class="btn-primary w-full py-3.5 mt-5 text-base" :disabled="!preview || busy" :class="(!preview || busy) && 'opacity-60'">
+            <span x-show="!busy"><i class="fas fa-magnifying-glass"></i> Verify authenticity</span>
+            <span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Decoding hidden code…</span>
+        </button>
+        <p class="text-xs text-gray-500 text-center mt-3">Your photo is stored with the scan record to help detect counterfeits.</p>
+    </form>
+</div>
+{% endblock %}

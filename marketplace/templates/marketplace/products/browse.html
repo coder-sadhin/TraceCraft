@@ -1,0 +1,112 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Shop ceramics — {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="sand-bg border-b border-gray-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <p class="eyebrow">The collection</p>
+        <h1 class="text-4xl sm:text-5xl font-semibold text-gray-900 mt-2">Shop handmade ceramics</h1>
+        <p class="text-gray-600 mt-3 max-w-2xl">Every piece is traceable on-chain; pieces marked <span class="font-semibold text-gray-900"><i class="fas fa-shield-halved"></i> Security label</span> ship with an invisible anti-counterfeit emblem.</p>
+        <form method="get" class="mt-8 max-w-2xl relative">
+            {% for k, v in request.GET.items %}{% if k != 'search' and k != 'page' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+            <i class="fas fa-search absolute left-5 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            <input type="text" name="search" value="{{ request.GET.search }}" placeholder="Search tea bowls, celadon, raku…" class="w-full pl-12 pr-32 py-4 rounded-full border border-gray-200 bg-white shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            <button class="absolute right-2 top-1/2 -translate-y-1/2 btn-dark py-2.5">Search</button>
+        </form>
+    </div>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid lg:grid-cols-[16rem_1fr] gap-10" x-data="{ filters: false }">
+    <!-- FILTERS -->
+    <aside>
+        <button type="button" @click="filters = !filters" class="lg:hidden btn-secondary w-full mb-4"><i class="fas fa-sliders"></i> Filters{% if active_filters %} ({{ active_filters|length }}){% endif %}</button>
+        <form method="get" class="space-y-7 lg:block" :class="filters ? 'block' : 'hidden'">
+            {% if request.GET.search %}<input type="hidden" name="search" value="{{ request.GET.search }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Category</h3>
+                <div class="space-y-1">
+                    <label class="flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer hover:bg-white {% if not request.GET.category %}bg-white shadow-sm font-semibold{% endif %}"><input type="radio" name="category" value="" {% if not request.GET.category %}checked{% endif %} class="accent-indigo-600" onchange="this.form.submit()"> All</label>
+                    {% for c in categories %}
+                    <label class="flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer hover:bg-white {% if request.GET.category == c.slug %}bg-white shadow-sm font-semibold{% endif %}">
+                        <input type="radio" name="category" value="{{ c.slug }}" {% if request.GET.category == c.slug %}checked{% endif %} class="accent-indigo-600" onchange="this.form.submit()">
+                        <i class="fas {{ c.icon|default:'fa-shapes' }} text-gray-400 w-4 text-sm"></i> {{ c.name }}
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Protected by</h3>
+                <select name="verified" class="input" onchange="this.form.submit()">
+                    <option value="">Any</option>
+                    <option value="label" {% if request.GET.verified == 'label' %}selected{% endif %}>Invisible security label</option>
+                    <option value="chain" {% if request.GET.verified == 'chain' %}selected{% endif %}>On-chain record</option>
+                </select>
+            </div>
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Price (¥)</h3>
+                <div class="flex gap-2"><input type="number" min="0" name="min_price" value="{{ request.GET.min_price }}" placeholder="Min" class="input"><input type="number" min="0" name="max_price" value="{{ request.GET.max_price }}" placeholder="Max" class="input"></div>
+            </div>
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Clay body</h3>
+                <div class="flex flex-wrap gap-2">
+                    {% for v, l in clay_choices %}
+                    <label class="cursor-pointer"><input type="radio" name="clay_body" value="{{ v }}" class="peer hidden" {% if request.GET.clay_body == v %}checked{% endif %} onchange="this.form.submit()"><span class="chip peer-checked:bg-gray-900 peer-checked:text-white peer-checked:border-gray-900">{{ l }}</span></label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Firing</h3>
+                <div class="flex flex-wrap gap-2">
+                    {% for v, l in firing_choices %}
+                    <label class="cursor-pointer"><input type="radio" name="firing_technique" value="{{ v }}" class="peer hidden" {% if request.GET.firing_technique == v %}checked{% endif %} onchange="this.form.submit()"><span class="chip peer-checked:bg-gray-900 peer-checked:text-white peer-checked:border-gray-900">{{ l }}</span></label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Condition</h3>
+                <select name="condition" class="input" onchange="this.form.submit()"><option value="">Any</option>{% for v, l in conditions %}<option value="{{ v }}" {% if request.GET.condition == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+            </div>
+            <div>
+                <h3 class="font-sans text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Origin</h3>
+                <input type="text" name="location" value="{{ request.GET.location }}" placeholder="e.g. Japan" class="input">
+            </div>
+            <div class="flex gap-2"><button class="btn-dark flex-1">Apply</button><a href="{% url 'products:browse' %}" class="btn-secondary">Reset</a></div>
+        </form>
+    </aside>
+
+    <!-- RESULTS -->
+    <div>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <p class="text-sm text-gray-600"><span class="font-semibold text-gray-900">{{ page_obj.paginator.count }}</span> piece{{ page_obj.paginator.count|pluralize }}</p>
+            <div class="flex items-center gap-1 bg-white border border-gray-200 rounded-full p-1 text-sm overflow-x-auto">
+                <a href="{% query_replace sort='newest' page='' %}" class="px-3 py-1.5 rounded-full whitespace-nowrap {% if sort == 'newest' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">Newest</a>
+                <a href="{% query_replace sort='popular' page='' %}" class="px-3 py-1.5 rounded-full whitespace-nowrap {% if sort == 'popular' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">Popular</a>
+                <a href="{% query_replace sort='price_asc' page='' %}" class="px-3 py-1.5 rounded-full whitespace-nowrap {% if sort == 'price_asc' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">Price ↑</a>
+                <a href="{% query_replace sort='price_desc' page='' %}" class="px-3 py-1.5 rounded-full whitespace-nowrap {% if sort == 'price_desc' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">Price ↓</a>
+            </div>
+        </div>
+        {% if active_filters %}
+        <div class="flex flex-wrap gap-2 mb-6">
+            {% for k, v in active_filters %}
+            <a href="{% query_replace page='' %}" data-k="{{ k }}" class="chip bg-indigo-50 border-indigo-100 text-indigo-700 hover:bg-indigo-100" onclick="const u=new URL(location.href);u.searchParams.delete(this.dataset.k);u.searchParams.delete('page');location.href=u;return false;">{{ k|humanize_key }}: {{ v }} <i class="fas fa-times text-[10px]"></i></a>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if products %}
+        <div class="grid grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-10">
+            {% for product in products %}{% include "marketplace/_product_card.html" %}{% endfor %}
+        </div>
+        {% paginate page_obj %}
+        {% else %}
+        <div class="card p-16 text-center">
+            <span class="w-16 h-16 mx-auto rounded-full bg-gray-100 flex items-center justify-center text-gray-400 text-2xl"><i class="fas fa-search"></i></span>
+            <h3 class="text-2xl font-semibold text-gray-900 mt-5">Nothing matches yet</h3>
+            <p class="text-gray-500 mt-2">Try removing a filter or searching for something broader.</p>
+            <a href="{% url 'products:browse' %}" class="btn-secondary mt-6">Clear all filters</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

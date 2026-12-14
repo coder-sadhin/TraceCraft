@@ -1,0 +1,112 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Blockchain{% endblock %}
+{% block panel %}
+{% with s=status %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-link text-emerald-500 mr-2"></i>Blockchain control center</h1>
+        <p class="text-sm text-gray-500">Every approved piece is minted as a token; every completed sale is recorded as a transfer.</p>
+    </div>
+    <a href="{% url 'panel:blockchain_explorer' %}" class="btn-secondary text-sm"><i class="fas fa-cubes"></i> Explorer</a>
+</div>
+
+<!-- Status -->
+<div class="rounded-2xl p-6 mb-6 text-white shadow-lg {% if not s.enabled %}bg-gradient-to-r from-gray-500 to-gray-700{% elif s.connected and s.contract_ready %}bg-gradient-to-r from-emerald-500 to-teal-600{% elif s.connected %}bg-gradient-to-r from-amber-500 to-orange-600{% else %}bg-gradient-to-r from-red-500 to-rose-700{% endif %}">
+    <div class="flex flex-wrap items-center gap-6">
+        <div class="flex items-center gap-3 flex-1 min-w-[16rem]">
+            <span class="relative flex h-4 w-4">{% if s.enabled and s.connected %}<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-60"></span>{% endif %}<span class="relative inline-flex rounded-full h-4 w-4 bg-white"></span></span>
+            <div>
+                <p class="text-lg font-bold">{{ s.mode_label }} — {% if not s.enabled %}disabled{% elif s.connected and s.contract_ready %}online{% elif s.connected %}needs setup{% else %}offline{% endif %}</p>
+                <p class="text-sm text-white/85">{{ s.detail }}</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-4 gap-4 text-center">
+            <div><p class="text-2xl font-bold">{{ s.block_number }}</p><p class="text-xs text-white/75">block height</p></div>
+            <div><p class="text-2xl font-bold">{{ s.minted }}</p><p class="text-xs text-white/75">minted</p></div>
+            <div><p class="text-2xl font-bold">{{ s.transfers }}</p><p class="text-xs text-white/75">transfers</p></div>
+            <div><p class="text-2xl font-bold">{{ s.wallets }}</p><p class="text-xs text-white/75">wallets</p></div>
+        </div>
+    </div>
+</div>
+
+<div class="grid xl:grid-cols-3 gap-6 mb-6">
+    <!-- Settings -->
+    <form method="post" action="{% url 'panel:blockchain_settings' %}" class="card p-6 space-y-4 xl:col-span-2" x-data="{ mode: '{{ config.mode }}' }">{% csrf_token %}
+        <h2 class="font-semibold">Network</h2>
+        <div class="grid sm:grid-cols-2 gap-3">
+            <label class="border-2 rounded-xl p-4 cursor-pointer" :class="mode==='local' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200'">
+                <input type="radio" name="mode" value="local" x-model="mode" class="hidden">
+                <p class="font-semibold"><i class="fas fa-database mr-1 text-emerald-600"></i> Local ledger</p>
+                <p class="text-xs text-gray-600 mt-1">Built-in SHA-256 hash chain stored in the project database. Zero setup, always available, tamper-evident.</p>
+            </label>
+            <label class="border-2 rounded-xl p-4 cursor-pointer" :class="mode==='ethereum' ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200'">
+                <input type="radio" name="mode" value="ethereum" x-model="mode" class="hidden">
+                <p class="font-semibold"><i class="fab fa-ethereum mr-1 text-indigo-600"></i> Ethereum / Ganache</p>
+                <p class="text-xs text-gray-600 mt-1">Real Solidity smart contract (ProductRegistry) through Web3. Start a node with <code class="mono">npm run chain</code>.</p>
+            </label>
+        </div>
+        <div x-show="mode==='ethereum'" x-cloak>
+            <label class="form-label">RPC URL</label>
+            <input name="rpc_url" value="{{ config.rpc_url }}" class="input mono text-sm">
+            {% if config.contract_address %}<p class="text-xs text-gray-500 mt-1">Contract: <span class="mono">{{ config.contract_address }}</span> (deployed {{ config.deployed_at|date:"M d, H:i" }})</p>{% endif %}
+        </div>
+        <div class="flex flex-wrap gap-6 text-sm">
+            <label class="flex items-center gap-2"><input type="checkbox" name="enabled" {% if config.enabled %}checked{% endif %} class="h-4 w-4"> Blockchain enabled</label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="auto_mint" {% if config.auto_mint %}checked{% endif %} class="h-4 w-4"> Auto-mint on approval</label>
+        </div>
+        <button class="btn-primary"><i class="fas fa-save"></i> Save</button>
+    </form>
+
+    <!-- Actions -->
+    <div class="card p-6 space-y-3">
+        <h2 class="font-semibold">Actions</h2>
+        {% if config.mode == 'ethereum' %}
+        <form method="post" action="{% url 'panel:blockchain_deploy' %}" x-data @submit="if({{ config.contract_address|yesno:'true,false' }} && !confirm('Deploy a NEW contract? Existing Ethereum tokens will be re-minted on it.')) $event.preventDefault()">{% csrf_token %}
+            <button class="btn-secondary w-full justify-start"><i class="fas fa-rocket text-indigo-600"></i> {% if config.contract_address %}Redeploy{% else %}Deploy{% endif %} contract</button></form>
+        {% endif %}
+        <form method="post" action="{% url 'panel:blockchain_wallets' %}">{% csrf_token %}<button class="btn-secondary w-full justify-start"><i class="fas fa-wallet text-purple-600"></i> Create missing wallets</button></form>
+        <form method="post" action="{% url 'panel:blockchain_sync' %}">{% csrf_token %}<button class="btn-secondary w-full justify-start"><i class="fas fa-sync text-emerald-600"></i> Sync all <span class="ml-auto badge bg-gray-100 text-gray-700">{{ s.unminted_products|add:s.failed_transfers }} queued</span></button></form>
+        <form method="post" action="{% url 'panel:blockchain_verify' %}">{% csrf_token %}<button class="btn-secondary w-full justify-start"><i class="fas fa-shield-alt text-teal-600"></i> Verify chain integrity</button></form>
+        <p class="text-xs text-gray-500 pt-2 border-t">Same actions from the terminal:<br><code class="mono">python manage.py chain status|sync|verify</code></p>
+    </div>
+</div>
+
+{% if verify_result %}
+<div class="card p-5 mb-6 {% if verify_result.valid %}border-emerald-200 bg-emerald-50{% else %}border-red-200 bg-red-50{% endif %}">
+    {% if verify_result.valid %}<p class="font-semibold text-emerald-800"><i class="fas fa-check-circle mr-2"></i>Chain intact{% if verify_result.checked %} — {{ verify_result.checked }} blocks re-hashed and linked correctly{% endif %}.</p>
+    {% else %}<p class="font-semibold text-red-800"><i class="fas fa-exclamation-triangle mr-2"></i>Tampering detected at block #{{ verify_result.broken_at }}: {{ verify_result.reason }}</p>{% endif %}
+</div>
+{% endif %}
+
+<!-- Queue -->
+{% if unminted or queue_transfers %}
+<div class="card mb-6">
+    <div class="p-5 border-b flex items-center justify-between"><h2 class="font-semibold"><i class="fas fa-hourglass-half text-amber-500 mr-2"></i>Waiting to be written on-chain</h2></div>
+    <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+        {% for p in unminted %}
+        <tr><td class="px-4 py-3"><span class="badge bg-amber-100 text-amber-700">mint</span></td><td class="px-4 py-3"><a href="{{ p.get_absolute_url }}" class="font-medium">{{ p.name }}</a> <span class="mono text-xs text-gray-500">{{ p.unique_code }}</span></td>
+            <td class="px-4 py-3 text-xs text-red-600">{% for t in queue_tokens %}{% if t.product_id == p.pk %}{{ t.last_error|truncatechars:120 }} (tries: {{ t.attempts }}){% endif %}{% endfor %}</td>
+            <td class="px-4 py-3 text-right"><form method="post" action="{% url 'panel:blockchain_sync_product' p.pk %}">{% csrf_token %}<button class="text-xs text-emerald-700 hover:underline">Retry</button></form></td></tr>
+        {% endfor %}
+        {% for r in queue_transfers %}
+        <tr><td class="px-4 py-3"><span class="badge bg-orange-100 text-orange-700">transfer</span></td><td class="px-4 py-3">{{ r.token.product.name }} <span class="mono text-xs text-gray-500">→ {{ r.to_address|short_hash:8 }}</span></td>
+            <td class="px-4 py-3 text-xs text-red-600">{{ r.last_error|truncatechars:120 }} (tries: {{ r.attempts }})</td>
+            <td class="px-4 py-3 text-right"><form method="post" action="{% url 'panel:blockchain_sync_product' r.token.product_id %}">{% csrf_token %}<button class="text-xs text-emerald-700 hover:underline">Retry</button></form></td></tr>
+        {% endfor %}
+    </tbody></table>
+</div>
+{% endif %}
+
+<div class="grid xl:grid-cols-2 gap-6">
+    <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Recent mints</h2></div>
+        <ul class="divide-y divide-gray-100 text-sm">
+        {% for t in recent_mints %}<li class="p-4"><div class="flex justify-between"><a href="{{ t.product.get_trace_url }}" class="font-medium hover:text-indigo-600">#{{ t.token_id }} {{ t.product.name }}</a><span class="text-xs text-gray-500">block {{ t.block_number }}</span></div><p class="mono text-xs text-gray-500 truncate">{{ t.transaction_hash }}</p></li>
+        {% empty %}<li class="p-6 text-center text-gray-500">Nothing minted on this network yet.</li>{% endfor %}</ul></div>
+    <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Recent transfers</h2></div>
+        <ul class="divide-y divide-gray-100 text-sm">
+        {% for r in recent_transfers %}<li class="p-4"><div class="flex justify-between"><span class="font-medium">#{{ r.token.token_id }} {{ r.token.product.name }}</span><span class="text-xs text-gray-500">¥{{ r.price|yen }} · block {{ r.block_number }}</span></div><p class="mono text-xs text-gray-500 truncate">{{ r.from_address|short_hash:8 }} → {{ r.to_address|short_hash:8 }}</p></li>
+        {% empty %}<li class="p-6 text-center text-gray-500">No transfers recorded yet.</li>{% endfor %}</ul></div>
+</div>
+{% endwith %}
+{% endblock %}

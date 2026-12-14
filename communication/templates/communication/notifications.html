@@ -1,0 +1,48 @@
+{% extends "base/base.html" %}
+{% block title %}Notifications — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div class="flex items-center justify-between mb-8">
+        <h1 class="text-3xl font-bold text-gray-900"><i class="fas fa-bell text-indigo-500 mr-2"></i>Notifications</h1>
+        {% if unread_notifications %}
+        <form method="post" action="{% url 'notifications:read_all' %}">{% csrf_token %}<button class="btn-secondary text-sm"><i class="fas fa-check-double"></i> Mark all read</button></form>
+        {% endif %}
+    </div>
+    {% if announcements %}
+    <div class="space-y-3 mb-8">
+        {% for a in announcements %}
+        <div class="rounded-xl p-4 border {% if a.announcement_type == 'urgent' %}bg-red-50 border-red-200{% elif a.announcement_type == 'warning' %}bg-amber-50 border-amber-200{% else %}bg-indigo-50 border-indigo-200{% endif %}">
+            <p class="font-semibold"><i class="fas fa-bullhorn mr-2"></i>{{ a.title }}</p>
+            <p class="text-sm text-gray-700 mt-1 whitespace-pre-line">{{ a.content }}</p>
+            <p class="text-xs text-gray-500 mt-2">{{ a.created_at|date:"M d, Y" }}</p>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <div class="card divide-y divide-gray-100">
+        {% for n in notifications %}
+        <div class="p-4 flex gap-4 {% if not n.is_read %}bg-indigo-50/40{% endif %}">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0
+                {% if n.notification_type == 'success' %}bg-green-100 text-green-600{% elif n.notification_type == 'error' %}bg-red-100 text-red-600{% elif n.notification_type == 'warning' %}bg-amber-100 text-amber-600{% else %}bg-blue-100 text-blue-600{% endif %}">
+                <i class="fas {% if n.notification_type == 'success' %}fa-check{% elif n.notification_type == 'error' %}fa-times{% elif n.notification_type == 'warning' %}fa-exclamation{% else %}fa-info{% endif %}"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+                <p class="font-semibold text-gray-900">{{ n.title }} {% if not n.is_read %}<span class="w-2 h-2 inline-block rounded-full bg-indigo-500 ml-1"></span>{% endif %}</p>
+                <p class="text-sm text-gray-600">{{ n.message }}</p>
+                <p class="text-xs text-gray-400 mt-1">{{ n.created_at|timesince }} ago</p>
+            </div>
+            <div class="flex flex-col gap-1 items-end">
+                {% if n.link %}
+                <form method="post" action="{% url 'notifications:read' n.pk %}">{% csrf_token %}<input type="hidden" name="follow" value="1"><button class="text-sm text-indigo-600 hover:underline">Open</button></form>
+                {% endif %}
+                {% if not n.is_read %}
+                <form method="post" action="{% url 'notifications:read' n.pk %}">{% csrf_token %}<button class="text-xs text-gray-500 hover:underline">Mark read</button></form>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="p-12 text-center text-gray-500"><i class="far fa-bell-slash text-4xl text-gray-300 mb-3"></i><p>No notifications yet.</p></div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

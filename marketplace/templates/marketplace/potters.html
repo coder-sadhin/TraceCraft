@@ -1,0 +1,29 @@
+{% extends "base/base.html" %}
+{% block title %}Potters — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<section class="sand-bg border-b border-gray-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <p class="eyebrow">The makers</p>
+        <h1 class="text-5xl font-semibold text-gray-900 mt-2">Meet the potters</h1>
+        <p class="text-gray-600 mt-3 max-w-2xl">Independent ceramic artists from around the world. Every piece they list is minted under their name and earns them a royalty on resale.</p>
+    </div>
+</section>
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid md:grid-cols-2 gap-6">
+    {% for c in cards %}
+    <a href="{% url 'users:public_profile' c.user.username %}" class="card p-6 hover-lift group">
+        <div class="flex items-center gap-4">
+            {% if c.user.avatar_url %}<img src="{{ c.user.avatar_url }}" class="w-16 h-16 rounded-2xl object-cover" alt="">{% else %}<span class="w-16 h-16 rounded-2xl gradient-bg text-white text-2xl font-semibold flex items-center justify-center">{{ c.user.initial }}</span>{% endif %}
+            <div class="flex-1 min-w-0">
+                <p class="font-display text-2xl font-semibold text-gray-900">{{ c.user.profile.name|default:c.user.display_name }}</p>
+                <p class="text-sm text-gray-500">{{ c.user.profile.address|default:"" }} · {{ c.pieces }} piece{{ c.pieces|pluralize }} · {{ c.listed }} for sale</p>
+            </div>
+            <i class="fas fa-arrow-right text-gray-300 group-hover:text-gray-900 transition"></i>
+        </div>
+        {% if c.user.profile.bio %}<p class="text-gray-600 mt-4 line-clamp-2">{{ c.user.profile.bio }}</p>{% endif %}
+        <div class="grid grid-cols-3 gap-3 mt-5">
+            {% for p in c.samples %}<div class="aspect-square rounded-2xl overflow-hidden bg-gray-100">{% if p.main_image %}<img src="{{ p.main_image }}" alt="{{ p.name }}" class="w-full h-full object-cover">{% endif %}</div>{% endfor %}
+        </div>
+    </a>
+    {% empty %}<p class="text-gray-500">No potters yet.</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,200 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}{{ product.name }} — {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-4">
+    <nav class="text-sm text-gray-500 flex flex-wrap items-center gap-2">
+        <a href="{% url 'products:browse' %}" class="hover:text-gray-900">Shop</a><i class="fas fa-chevron-right text-[9px]"></i>
+        {% if product.category %}<a href="{% url 'products:browse' %}?category={{ product.category.slug }}" class="hover:text-gray-900">{{ product.category.name }}</a><i class="fas fa-chevron-right text-[9px]"></i>{% endif %}
+        <span class="text-gray-900 font-medium">{{ product.name }}</span>
+    </nav>
+    {% if product.status == 'pending_approval' %}
+    <div class="mt-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 p-4 text-sm"><i class="fas fa-hourglass-half mr-2"></i>Awaiting admin approval — only you and admins can see this piece.</div>
+    {% elif product.status == 'rejected' %}
+    <div class="mt-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 p-4 text-sm"><i class="fas fa-ban mr-2"></i>This piece was rejected by an admin.</div>
+    {% endif %}
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10">
+    <!-- GALLERY -->
+    <div class="lg:col-span-7" x-data="{ active: '{{ product.main_image }}' }">
+        <div class="relative aspect-square rounded-[2rem] overflow-hidden bg-gray-100">
+            {% if product.main_image %}<img :src="active" src="{{ product.main_image }}" alt="{{ product.name }}" class="w-full h-full object-cover">
+            {% else %}<div class="w-full h-full flex items-center justify-center text-gray-300"><i class="fas fa-image text-7xl"></i></div>{% endif %}
+            <div class="absolute top-4 left-4 flex flex-wrap gap-2">
+                {% if security_label %}<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-gray-900/85 text-white backdrop-blur"><i class="fas fa-shield-halved"></i> Invisible security label</span>{% endif %}
+                {% if chain_token.is_minted %}<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/90 text-purple-700 backdrop-blur"><i class="fas fa-link"></i> Token #{{ chain_token.token_id }}</span>{% endif %}
+            </div>
+        </div>
+        {% if product.image_urls|length > 1 %}
+        <div class="grid grid-cols-5 gap-3 mt-3">
+            {% for url in product.image_urls %}
+            <button type="button" @click="active = '{{ url }}'" :class="active === '{{ url }}' ? 'ring-2 ring-gray-900 ring-offset-2' : 'opacity-75 hover:opacity-100'" class="aspect-square rounded-2xl overflow-hidden bg-gray-100 transition"><img src="{{ url }}" alt="" class="w-full h-full object-cover"></button>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- BUY PANEL -->
+    <div class="lg:col-span-5">
+        <div class="lg:sticky lg:top-24 space-y-5">
+            <div>
+                <p class="eyebrow">{{ product.category.name|default:"Ceramic" }}{% if product.location %} · {{ product.location }}{% endif %}</p>
+                <h1 class="text-4xl sm:text-5xl font-semibold text-gray-900 mt-2 leading-tight">{{ product.name }}</h1>
+                <div class="flex flex-wrap items-center gap-3 mt-3 text-sm">
+                    <span class="mono text-gray-500">{{ product.unique_code }}</span>
+                    {% if review_count %}<a href="{% url 'products:reviews' product.unique_code %}" class="flex items-center gap-1.5 text-gray-700"><span class="text-amber-400">{% for i in 1|star_range %}<i class="fa{% if i <= average_rating|to_int %}s{% else %}r{% endif %} fa-star text-xs"></i>{% endfor %}</span>{{ average_rating|floatformat:1 }} · {{ review_count }} review{{ review_count|pluralize }}</a>{% endif %}
+                </div>
+            </div>
+            <div class="flex items-end gap-3">
+                <span class="font-display text-5xl font-semibold text-gray-900">¥{{ product.current_price|yen|cut:".00" }}</span>
+                <span class="badge {{ product.status|status_color }} mb-2">{{ product.get_status_display }}</span>
+            </div>
+
+            <div class="card p-5 space-y-3">
+                {% if is_owner %}
+                    <p class="text-sm text-gray-700"><i class="fas fa-user-check text-indigo-600 mr-2"></i>You own this piece.</p>
+                    {% if product.status != 'pending_sale' %}
+                    <div class="flex flex-wrap gap-2">
+                        {% if product.is_listed %}
+                        <form method="post" action="{% url 'products:unlist' product.unique_code %}">{% csrf_token %}<button class="btn-secondary"><i class="fas fa-eye-slash"></i> Unlist</button></form>
+                        {% elif product.is_approved %}
+                        <a href="{% url 'products:resell' product.unique_code %}" class="btn-primary"><i class="fas fa-tag"></i> {% if is_creator and not history %}Re-list{% else %}Resell{% endif %}</a>
+                        {% endif %}
+                        {% if is_creator and not history %}<a href="{% url 'products:edit' product.unique_code %}" class="btn-secondary"><i class="fas fa-pen"></i> Edit</a>
+                        <form method="post" action="{% url 'products:delete' product.unique_code %}" x-data @submit="if (!confirm('Delete this piece permanently?')) $event.preventDefault()">{% csrf_token %}<button class="btn-secondary text-red-600"><i class="fas fa-trash"></i></button></form>{% endif %}
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-orange-700"><i class="fas fa-clock mr-1"></i> A sale is pending — see <a href="{% url 'orders:my_sales' %}" class="underline">My Sales</a>.</p>
+                    {% endif %}
+                {% elif pending_order %}
+                    <a href="{% if pending_order.status == 'pending_payment' %}{% url 'orders:upload_receipt' pending_order.pk %}{% else %}{% url 'orders:order_detail' pending_order.pk %}{% endif %}" class="btn-primary w-full py-3.5 text-base"><i class="fas fa-receipt"></i> Continue your order</a>
+                {% elif product.is_available %}
+                    {% if request.user.is_authenticated %}
+                    <a href="{% url 'orders:checkout' product.unique_code %}" class="btn-primary w-full py-3.5 text-base"><i class="fas fa-bag-shopping"></i> Buy now</a>
+                    {% else %}
+                    <a href="{% url 'customauth:login' %}?next={{ request.path|urlencode }}" class="btn-primary w-full py-3.5 text-base">Sign in to buy</a>
+                    {% endif %}
+                    <p class="text-xs text-gray-500 text-center">Payment held by {{ SITE_NAME }} until the seller confirms · ownership recorded on-chain</p>
+                {% else %}
+                    <div class="rounded-2xl bg-gray-100 p-4 text-sm text-gray-600 text-center"><i class="fas fa-lock mr-2"></i>Not currently for sale</div>
+                {% endif %}
+                {% if request.user.is_authenticated and not is_owner %}
+                <div class="flex gap-2">
+                    <form method="post" action="{% url 'products:toggle_favorite' product.unique_code %}" class="flex-1">{% csrf_token %}
+                        <button class="btn-secondary w-full {% if in_wishlist %}text-red-600{% endif %}"><i class="{% if in_wishlist %}fas{% else %}far{% endif %} fa-heart"></i> {% if in_wishlist %}Saved{% else %}Save{% endif %}</button>
+                    </form>
+                    <a href="{% url 'messages:compose' %}?product_id={{ product.pk }}" class="btn-secondary flex-1"><i class="far fa-envelope"></i> Ask owner</a>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- AUTHENTICITY -->
+            <div class="ink-bg rounded-3xl p-5 text-white">
+                <div class="flex items-center justify-between">
+                    <p class="font-semibold"><i class="fas fa-fingerprint mr-2 text-indigo-300"></i>Authenticity</p>
+                    <a href="{{ product.get_trace_url }}" class="text-xs text-indigo-200 hover:text-white">Certificate <i class="fas fa-arrow-right ml-1"></i></a>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mt-4 text-sm">
+                    <div class="rounded-2xl bg-white/5 p-3"><p class="text-xs text-gray-400">Blockchain</p><p class="font-semibold mt-0.5">{% if chain_token.is_minted %}<i class="fas fa-check text-emerald-400"></i> Token #{{ chain_token.token_id }}{% else %}<span class="text-gray-400">Pending</span>{% endif %}</p></div>
+                    <div class="rounded-2xl bg-white/5 p-3"><p class="text-xs text-gray-400">Security label</p><p class="font-semibold mt-0.5">{% if security_label %}<i class="fas fa-check text-emerald-400"></i> Attached{% else %}<span class="text-gray-400">None yet</span>{% endif %}</p></div>
+                </div>
+                {% if can_manage_label %}
+                <div class="mt-4 pt-4 border-t border-white/10 flex flex-wrap gap-2">
+                    {% if security_label %}
+                    <a href="{{ security_label.get_absolute_url }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-gray-900 text-sm font-semibold"><i class="fas fa-print"></i> Print label</a>
+                    {% elif product.is_approved %}
+                    <form method="post" action="{% url 'labels:issue' product.unique_code %}">{% csrf_token %}<button class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-gray-900 text-sm font-semibold"><i class="fas fa-shield-halved"></i> Create security label</button></form>
+                    {% endif %}
+                    {% if request.user.is_admin and product.is_approved and not chain_token.is_minted %}
+                    <form method="post" action="{% url 'panel:blockchain_sync_product' product.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 text-sm font-semibold hover:bg-white/20"><i class="fas fa-cube"></i> Mint now</button></form>
+                    {% endif %}
+                    {% if request.user.is_admin %}<a href="{% url 'panel:product_logs' product.pk %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 text-sm font-semibold hover:bg-white/20"><i class="fas fa-list"></i> Logs</a>{% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- MAKER -->
+            <a href="{% url 'users:public_profile' product.creator.username %}" class="card p-4 flex items-center gap-4 hover-lift">
+                {% if product.creator.avatar_url %}<img src="{{ product.creator.avatar_url }}" class="w-12 h-12 rounded-2xl object-cover" alt="">{% else %}<span class="w-12 h-12 rounded-2xl gradient-bg text-white flex items-center justify-center font-semibold">{{ product.creator.initial }}</span>{% endif %}
+                <div class="flex-1 min-w-0"><p class="text-xs text-gray-500">Made by</p><p class="font-semibold text-gray-900">{{ product.creator.profile.name|default:product.creator.display_name }}</p></div>
+                {% if product.current_owner_id != product.creator_id %}<div class="text-right"><p class="text-xs text-gray-500">Owned by</p><p class="text-sm font-semibold text-gray-900">{{ product.current_owner.display_name }}</p></div>{% endif %}
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- TABS -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-16" x-data="{ tab: 'details' }">
+    <div class="flex gap-1 border-b border-gray-200 overflow-x-auto">
+        <button @click="tab='details'" :class="tab==='details' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500'" class="px-5 py-3 border-b-2 font-semibold whitespace-nowrap">Details</button>
+        <button @click="tab='provenance'" :class="tab==='provenance' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500'" class="px-5 py-3 border-b-2 font-semibold whitespace-nowrap">Provenance ({{ history|length }})</button>
+        <button @click="tab='reviews'" :class="tab==='reviews' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500'" class="px-5 py-3 border-b-2 font-semibold whitespace-nowrap" id="reviews">Reviews ({{ review_count }})</button>
+    </div>
+
+    <div x-show="tab==='details'" class="grid lg:grid-cols-3 gap-10 py-10">
+        <div class="lg:col-span-2">
+            {% if product.description %}<p class="text-lg text-gray-700 leading-relaxed whitespace-pre-line">{{ product.description }}</p>{% endif %}
+            {% if product.condition_description %}<p class="mt-5 text-gray-600"><span class="font-semibold text-gray-900">Condition:</span> {{ product.get_condition_display }} — {{ product.condition_description }}</p>{% endif %}
+        </div>
+        <dl class="card p-6 grid grid-cols-2 gap-x-4 gap-y-5 text-sm h-fit">
+            {% if product.clay_body %}<div><dt class="text-gray-500">Clay body</dt><dd class="font-semibold text-gray-900">{{ product.get_clay_body_display }}</dd></div>{% endif %}
+            {% if product.firing_technique %}<div><dt class="text-gray-500">Firing</dt><dd class="font-semibold text-gray-900">{{ product.get_firing_technique_display }}</dd></div>{% endif %}
+            {% if product.glaze %}<div class="col-span-2"><dt class="text-gray-500">Glaze</dt><dd class="font-semibold text-gray-900">{{ product.glaze }}</dd></div>{% endif %}
+            {% if product.makers_mark %}<div class="col-span-2"><dt class="text-gray-500">Maker's mark</dt><dd class="font-semibold text-gray-900">{{ product.makers_mark }}</dd></div>{% endif %}
+            {% if product.dimensions %}<div><dt class="text-gray-500">Dimensions</dt><dd class="font-semibold text-gray-900">{{ product.dimensions }}</dd></div>{% endif %}
+            {% if product.weight %}<div><dt class="text-gray-500">Weight</dt><dd class="font-semibold text-gray-900">{{ product.weight }}</dd></div>{% endif %}
+            <div><dt class="text-gray-500">Condition</dt><dd class="font-semibold text-gray-900">{{ product.get_condition_display }}</dd></div>
+            <div><dt class="text-gray-500">Resale royalty</dt><dd class="font-semibold text-gray-900">{{ product.royalty_percentage|floatformat:"-2" }}%</dd></div>
+        </dl>
+    </div>
+
+    <div x-show="tab==='provenance'" x-cloak class="grid lg:grid-cols-3 gap-10 py-10">
+        <ol class="lg:col-span-2 relative border-l-2 border-gray-200 ml-3 space-y-8">
+            <li class="ml-8"><span class="absolute -left-[11px] w-5 h-5 rounded-full bg-emerald-500 ring-4 ring-gray-50"></span>
+                <p class="font-semibold text-gray-900">Created by {{ product.creator.display_name }}</p>
+                <p class="text-sm text-gray-500">{{ product.created_at|date:"F j, Y" }}{% if chain_token.is_minted %} · minted as token #{{ chain_token.token_id }} <span class="mono text-xs">{{ chain_token.transaction_hash|short_hash:10 }}</span>{% endif %}</p></li>
+            {% for t in history %}
+            <li class="ml-8"><span class="absolute -left-[11px] w-5 h-5 rounded-full bg-indigo-500 ring-4 ring-gray-50"></span>
+                <p class="font-semibold text-gray-900">{{ t.from_user.display_name }} → {{ t.to_user.display_name }} <span class="text-indigo-600">¥{{ t.sale_price|yen|cut:".00" }}</span></p>
+                <p class="text-sm text-gray-500">{{ t.transfer_date|date:"F j, Y" }}{% if t.has_blockchain_record %} · <i class="fas fa-check-circle text-emerald-500"></i> recorded on-chain{% endif %}{% if t.royalty_amount %} · potter royalty ¥{{ t.royalty_amount|yen|cut:".00" }}{% endif %}</p></li>
+            {% endfor %}
+        </ol>
+        <div class="card p-6 text-center h-fit">
+            <p class="font-semibold text-gray-900">Public certificate</p>
+            {% if product.qr_code %}<img src="{{ product.qr_code.url }}" alt="QR code" class="w-40 h-40 mx-auto mt-4 rounded-2xl border">{% endif %}
+            <a href="{{ product.get_trace_url }}" class="btn-secondary mt-4 text-sm">Open certificate <i class="fas fa-arrow-up-right-from-square text-xs"></i></a>
+        </div>
+    </div>
+
+    <div x-show="tab==='reviews'" x-cloak class="py-10 max-w-3xl">
+        {% if can_review %}
+        <form method="post" action="{% url 'products:submit_review' product.unique_code %}" class="card p-6 mb-8 space-y-3" x-data="{ rating: 5 }">
+            {% csrf_token %}<input type="hidden" name="rating" :value="rating">
+            <p class="font-semibold">Review your piece</p>
+            <div class="text-2xl text-amber-400">{% for i in 1|star_range %}<button type="button" @click="rating = {{ i }}"><i :class="rating >= {{ i }} ? 'fas' : 'far'" class="fa-star"></i></button>{% endfor %}</div>
+            <input name="title" placeholder="Title (optional)" class="input">
+            <textarea name="body" rows="3" placeholder="What do you love about it?" class="input"></textarea>
+            <button class="btn-primary">Submit review</button>
+        </form>
+        {% endif %}
+        {% for r in reviews %}
+        <div class="py-6 border-b border-gray-200 last:border-0">
+            <div class="flex items-center justify-between"><span class="text-amber-400 text-sm">{% for i in 1|star_range %}<i class="fa{% if i <= r.rating %}s{% else %}r{% endif %} fa-star"></i>{% endfor %}</span><span class="text-xs text-gray-400">{{ r.created_at|date:"M j, Y" }}</span></div>
+            {% if r.title %}<p class="font-semibold text-gray-900 mt-2">{{ r.title }}</p>{% endif %}
+            {% if r.body %}<p class="text-gray-600 mt-1">{{ r.body }}</p>{% endif %}
+            <p class="text-xs text-gray-500 mt-2">{{ r.user.display_name }} · verified owner</p>
+        </div>
+        {% empty %}<p class="text-gray-500">No reviews yet. Only buyers of this piece can review it.</p>{% endfor %}
+        {% if review_count > 5 %}<a href="{% url 'products:reviews' product.unique_code %}" class="btn-secondary mt-4">All reviews</a>{% endif %}
+    </div>
+</div>
+
+{% if similar %}
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
+    <h2 class="text-3xl font-semibold text-gray-900 mb-8">More {{ product.category.name|lower }}</h2>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-10">{% for product in similar %}{% include "marketplace/_product_card.html" %}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

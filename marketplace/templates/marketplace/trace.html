@@ -1,0 +1,173 @@
+{% extends "base/base.html" %}
+{% load market %}
+{% block title %}Trace {{ product.name }} — {{ SITE_NAME }}{% endblock %}
+
+{% block content %}
+{% with v=verification %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <a href="{{ product.get_absolute_url }}" class="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-indigo-600 mb-4"><i class="fas fa-arrow-left"></i> View product page</a>
+
+    <div class="flex items-start gap-4 mb-8">
+        <div class="w-16 h-16 sm:w-20 sm:h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg"><i class="fas fa-shield-alt text-white text-2xl sm:text-3xl"></i></div>
+        <div class="flex-1 min-w-0">
+            <p class="text-xs uppercase tracking-wider text-gray-500 font-semibold">Certificate of provenance</p>
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">{{ product.name }}</h1>
+            <p class="text-gray-500 mt-1 mono text-sm sm:text-base break-all">{{ product.unique_code }}</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+                {% if v.minted and v.valid %}
+                <span class="badge bg-emerald-100 text-emerald-700 px-3 py-1"><i class="fas fa-check-double mr-1"></i> Verified on blockchain</span>
+                {% elif v.minted %}
+                <span class="badge bg-red-100 text-red-700 px-3 py-1"><i class="fas fa-triangle-exclamation mr-1"></i> Verification failed</span>
+                {% else %}
+                <span class="badge bg-gray-100 text-gray-600 px-3 py-1"><i class="fas fa-hourglass-half mr-1"></i> Not yet on-chain</span>
+                {% endif %}
+                {% if product.category %}<span class="badge bg-indigo-100 text-indigo-700 px-3 py-1"><i class="fas fa-tag mr-1"></i> {{ product.category.name }}</span>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Blockchain verification -->
+    {% if v.minted %}
+    <div class="rounded-2xl p-6 mb-8 text-white shadow-lg {% if v.valid and v.owner_matches %}bg-gradient-to-r from-emerald-500 via-teal-500 to-green-600{% elif v.valid %}bg-gradient-to-r from-amber-500 to-orange-600{% else %}bg-gradient-to-r from-red-500 to-rose-700{% endif %}">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0"><i class="fas {% if v.valid %}fa-link{% else %}fa-unlink{% endif %} text-2xl"></i></div>
+            <div class="flex-1 min-w-0">
+                {% if v.valid and v.owner_matches %}
+                <h3 class="text-lg sm:text-xl font-bold">Blockchain Verified Authenticity</h3>
+                <p class="text-white/85 text-sm mt-1">The on-chain record is intact and matches the current owner, {{ product.current_owner.display_name }}.</p>
+                {% elif v.valid %}
+                <h3 class="text-lg sm:text-xl font-bold">Record valid — ownership update pending</h3>
+                <p class="text-white/85 text-sm mt-1">The latest transfer has not been written on-chain yet. It is queued and will be recorded shortly.</p>
+                {% else %}
+                <h3 class="text-lg sm:text-xl font-bold">Record could not be verified</h3>
+                <p class="text-white/85 text-sm mt-1">{{ v.reason }}</p>
+                {% endif %}
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <div class="bg-white/20 px-4 py-2 rounded-lg text-center"><p class="text-xs text-white/70">Token ID</p><p class="font-bold mono text-lg">#{{ v.token.token_id }}</p></div>
+                <div class="bg-white/20 px-4 py-2 rounded-lg text-center"><p class="text-xs text-white/70">Network</p><p class="font-bold text-sm mt-1">{{ v.network }}</p></div>
+            </div>
+        </div>
+        <div class="mt-4 grid sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-black/10 rounded-lg px-3 py-2"><span class="text-white/70">Mint tx:</span> <span class="mono break-all">{{ v.token.transaction_hash }}</span></div>
+            <div class="bg-black/10 rounded-lg px-3 py-2"><span class="text-white/70">On-chain owner:</span> <span class="mono break-all">{{ v.on_chain_owner|default:"—" }}</span></div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if security_label %}
+    <div class="card p-5 mb-8 flex flex-wrap items-center gap-4">
+        <span class="w-12 h-12 rounded-2xl ink-bg text-white flex items-center justify-center"><i class="fas fa-shield-halved"></i></span>
+        <div class="flex-1 min-w-0">
+            <p class="font-semibold text-gray-900">Protected by an invisible security label</p>
+            <p class="text-sm text-gray-500">The printed emblem on this piece hides a unique code. Photograph it on the verify page to confirm the physical item matches this record.</p>
+        </div>
+        <a href="{% url 'labels:verify' %}" class="btn-dark text-sm"><i class="fas fa-camera"></i> Verify label</a>
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div class="card overflow-hidden">
+            <div class="aspect-square bg-gray-100">
+                {% if product.main_image %}<img src="{{ product.main_image }}" alt="{{ product.name }}" class="w-full h-full object-cover">
+                {% else %}<div class="w-full h-full flex items-center justify-center"><i class="fas fa-image text-gray-400 text-6xl"></i></div>{% endif %}
+            </div>
+            <div class="p-5 space-y-2 text-sm">
+                <div class="flex justify-between"><span class="text-gray-500">Price</span><span class="font-bold text-indigo-600">¥{{ product.current_price|yen }}</span></div>
+                {% if product.clay_body %}<div class="flex justify-between"><span class="text-gray-500">Clay</span><span class="font-medium">{{ product.get_clay_body_display }}</span></div>{% endif %}
+                {% if product.glaze %}<div class="flex justify-between"><span class="text-gray-500">Glaze</span><span class="font-medium">{{ product.glaze }}</span></div>{% endif %}
+                {% if product.firing_technique %}<div class="flex justify-between"><span class="text-gray-500">Firing</span><span class="font-medium">{{ product.get_firing_technique_display }}</span></div>{% endif %}
+                {% if product.makers_mark %}<div class="flex justify-between"><span class="text-gray-500">Maker's mark</span><span class="font-medium">{{ product.makers_mark }}</span></div>{% endif %}
+                <div class="flex justify-between"><span class="text-gray-500">Created</span><span class="font-medium">{{ product.created_at|date:"M d, Y" }}</span></div>
+            </div>
+        </div>
+
+        <div class="card p-6">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-12 h-12 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center text-white"><i class="fas fa-hands"></i></div>
+                <div>
+                    <h3 class="font-semibold text-gray-900">Original Potter</h3>
+                    <a href="{% url 'users:public_profile' product.creator.username %}" class="text-indigo-600 hover:underline text-sm font-medium">{{ product.creator.display_name }}</a>
+                </div>
+            </div>
+            <div class="space-y-3 text-sm">
+                {% if product.location %}<div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"><span class="text-gray-600">Made in</span><span class="font-medium">{{ product.location }}</span></div>{% endif %}
+                {% if product.original_price %}<div class="flex items-center justify-between p-3 bg-green-50 rounded-lg"><span class="text-gray-600">Original Price</span><span class="font-bold text-green-600">¥{{ product.original_price|yen }}</span></div>{% endif %}
+                {% if product.royalty_percentage %}<div class="flex items-center justify-between p-3 bg-amber-50 rounded-lg"><span class="text-gray-600"><i class="fas fa-crown text-amber-500 mr-1"></i> Resale royalty</span><span class="font-bold text-amber-600">{{ product.royalty_percentage|floatformat:"-2" }}%</span></div>{% endif %}
+            </div>
+        </div>
+
+        <div class="card p-6">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-12 h-12 bg-gradient-to-br from-purple-400 to-indigo-600 rounded-full flex items-center justify-center text-white"><i class="fas fa-user"></i></div>
+                <div>
+                    <h3 class="font-semibold text-gray-900">Current Owner</h3>
+                    <a href="{% url 'users:public_profile' product.current_owner.username %}" class="text-indigo-600 hover:underline text-sm font-medium">{{ product.current_owner.display_name }}</a>
+                </div>
+            </div>
+            <div class="space-y-3 text-sm">
+                <div class="flex items-center justify-between p-3 bg-indigo-50 rounded-lg"><span class="text-gray-600">Ownership transfers</span><span class="font-bold text-indigo-600">{{ history|length }}</span></div>
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"><span class="text-gray-600">Status</span><span class="font-medium {% if product.is_listed %}text-green-600{% else %}text-gray-600{% endif %}">{% if product.is_listed %}Listed for sale{% else %}{{ product.get_status_display }}{% endif %}</span></div>
+                {% if product.qr_code %}<div class="flex justify-center pt-2"><img src="{{ product.qr_code.url }}" alt="QR code" class="w-28 h-28 border rounded-lg"></div>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="card overflow-hidden">
+        <div class="p-6 border-b border-gray-100">
+            <h2 class="text-xl font-bold text-gray-900"><i class="fas fa-history text-indigo-500 mr-2"></i>Ownership Timeline</h2>
+            <p class="text-sm text-gray-500 mt-1">Complete history of this piece, with on-chain transaction proof for each step</p>
+        </div>
+        <div class="p-6 sm:p-8">
+            <div class="relative">
+                <div class="absolute left-6 top-0 bottom-0 w-1 bg-gradient-to-b from-green-500 via-indigo-500 to-emerald-500 rounded-full"></div>
+
+                <div class="relative flex items-start mb-10">
+                    <div class="absolute left-4 w-5 h-5 rounded-full bg-green-500 border-4 border-white shadow-xl z-10"></div>
+                    <div class="ml-14 flex-1 bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl p-5 border border-green-100">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                            <h4 class="font-bold text-green-900"><i class="fas fa-fire mr-1"></i> Created by {{ product.creator.display_name }}</h4>
+                            <span class="text-xs text-gray-500 bg-white px-3 py-1 rounded-full border">{{ product.created_at|date:"F d, Y" }}</span>
+                        </div>
+                        <p class="text-sm text-gray-700">Listed at ¥{{ product.original_price|default:product.current_price|yen }}{% if product.location %} · {{ product.location }}{% endif %}</p>
+                        {% if v.minted %}
+                        <p class="mt-2 text-xs text-green-800"><i class="fas fa-cube mr-1"></i> Minted as token #{{ v.token.token_id }} in block {{ v.token.block_number }} · <span class="mono">{{ v.token.transaction_hash|short_hash:14 }}</span></p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% for step in timeline %}
+                {% with t=step.transfer rec=step.chain %}
+                <div class="relative flex items-start mb-10">
+                    <div class="absolute left-4 w-5 h-5 rounded-full {% if forloop.last %}bg-emerald-500{% else %}bg-indigo-500{% endif %} border-4 border-white shadow-xl z-10"></div>
+                    <div class="ml-14 flex-1 bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                            <h4 class="font-bold text-gray-900"><i class="fas fa-exchange-alt text-indigo-500 mr-1"></i> Transfer #{{ forloop.counter }}: {{ t.from_user.display_name }} → {{ t.to_user.display_name }}</h4>
+                            <span class="text-xs text-gray-500 bg-gray-50 px-3 py-1 rounded-full border">{{ t.transfer_date|date:"F d, Y" }}</span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                            <div class="bg-gray-50 rounded-lg p-3"><p class="text-xs text-gray-500">Sale price</p><p class="font-bold text-indigo-600">¥{{ t.sale_price|yen }}</p></div>
+                            <div class="bg-gray-50 rounded-lg p-3"><p class="text-xs text-gray-500">Potter royalty</p><p class="font-bold text-amber-600">{% if t.royalty_amount %}¥{{ t.royalty_amount|yen }}{% else %}—{% endif %}</p></div>
+                            <div class="bg-gray-50 rounded-lg p-3 col-span-2 sm:col-span-1"><p class="text-xs text-gray-500">Blockchain</p>
+                                {% if rec %}<p class="font-medium text-emerald-600 text-xs"><i class="fas fa-check-circle"></i> Block {{ rec.block_number }}</p><p class="mono text-[11px] text-gray-500 break-all">{{ rec.transaction_hash|short_hash:12 }}</p>
+                                {% else %}<p class="text-gray-500 text-xs"><i class="fas fa-hourglass-half"></i> Pending</p>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endwith %}
+                {% endfor %}
+
+                <div class="relative flex items-start">
+                    <div class="absolute left-4 w-5 h-5 rounded-full bg-purple-500 border-4 border-white shadow-xl z-10"></div>
+                    <div class="ml-14 flex-1 bg-purple-50 rounded-2xl p-4 border border-purple-100 text-sm text-purple-900">
+                        <i class="fas fa-user-check mr-1"></i> Currently owned by <strong>{{ product.current_owner.display_name }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endwith %}
+{% endblock %}

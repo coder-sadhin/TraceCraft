@@ -1,0 +1,67 @@
+{% extends "base/base.html" %}
+{% load static %}
+{% block title %}How authenticity works — {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<section class="sand-bg border-b border-gray-200/70">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
+        <p class="eyebrow">Trust, engineered</p>
+        <h1 class="text-5xl sm:text-6xl font-semibold text-gray-900 mt-3 leading-tight">Two locks on every piece</h1>
+        <p class="text-lg text-gray-600 mt-5 max-w-2xl mx-auto">A <strong>blockchain record</strong> proves who made it and who owned it. An <strong>invisible security label</strong> proves the physical piece in your hands is the one on record.</p>
+        <div class="mt-8 flex justify-center gap-3"><a href="{% url 'labels:verify' %}" class="btn-primary"><i class="fas fa-camera"></i> Verify a label</a><a href="{% url 'products:browse' %}?verified=label" class="btn-secondary">Shop protected pieces</a></div>
+    </div>
+</section>
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 grid lg:grid-cols-2 gap-14 items-center">
+    <div>
+        <p class="eyebrow">Lock 1 · Invisible security label</p>
+        <h2 class="text-4xl font-semibold text-gray-900 mt-2">A code you cannot see</h2>
+        <p class="text-gray-600 mt-4 leading-relaxed">Each item gets its own 12-digit code. Our encoder hides it inside the colours of the TraceCraft emblem: tiny blue-yellow shifts spread over the whole 4.3 cm label, below what the human eye notices, but strong enough to survive printing and a phone camera.</p>
+        <div class="grid sm:grid-cols-2 gap-4 mt-8">
+            <div class="card p-5"><i class="fas fa-palette text-indigo-600"></i><p class="font-semibold mt-2">Colour-domain hiding</p><p class="text-sm text-gray-600 mt-1">Signal lives in the blue-yellow channel — brightness stays untouched.</p></div>
+            <div class="card p-5"><i class="fas fa-wand-magic-sparkles text-indigo-600"></i><p class="font-semibold mt-2">Perceptual masking</p><p class="text-sm text-gray-600 mt-1">Stronger where the logo is textured, weaker on flat colour.</p></div>
+            <div class="card p-5"><i class="fas fa-shield-virus text-indigo-600"></i><p class="font-semibold mt-2">Error correction</p><p class="text-sm text-gray-600 mt-1">Reed-Solomon + CRC repair damage from ink, blur and glare.</p></div>
+            <div class="card p-5"><i class="fas fa-key text-indigo-600"></i><p class="font-semibold mt-2">Secret key</p><p class="text-sm text-gray-600 mt-1">The bit layout is scrambled with a secret — no one can forge a valid code.</p></div>
+        </div>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+        <figure class="card p-3"><img src="{% static 'logo/label-original.png' %}" class="rounded-2xl w-full" alt="Original"><figcaption class="text-center text-sm text-gray-600 mt-2">Original emblem</figcaption></figure>
+        <figure class="card p-3"><img src="{% url 'main:sample_label' %}" class="rounded-2xl w-full" alt="Encoded"><figcaption class="text-center text-sm text-gray-600 mt-2">With hidden code</figcaption></figure>
+        <div class="col-span-2 card p-5 text-sm text-gray-600"><i class="fas fa-ruler-combined mr-2 text-gray-400"></i>512 × 512 px at 300 DPI = <strong class="text-gray-900">4.33 cm</strong> printed. Typical difference: PSNR ≈ 41 dB, SSIM ≈ 0.99.</div>
+    </div>
+</section>
+
+<section class="ink-bg text-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        <h2 class="text-4xl font-semibold text-center">From printer to phone to verdict</h2>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-12 text-sm">
+            <div class="rounded-3xl bg-white/5 p-6"><i class="fas fa-hashtag text-indigo-300 text-xl"></i><p class="font-semibold mt-3">1 · Generate</p><p class="text-gray-400 mt-1">A unique 12-digit code is issued for the item and anchored on the blockchain.</p></div>
+            <div class="rounded-3xl bg-white/5 p-6"><i class="fas fa-eye-slash text-indigo-300 text-xl"></i><p class="font-semibold mt-3">2 · Encode</p><p class="text-gray-400 mt-1">The code is hidden invisibly in the emblem image.</p></div>
+            <div class="rounded-3xl bg-white/5 p-6"><i class="fas fa-print text-indigo-300 text-xl"></i><p class="font-semibold mt-3">3 · Print</p><p class="text-gray-400 mt-1">The label is printed on an ordinary colour printer and attached to the piece.</p></div>
+            <div class="rounded-3xl bg-white/5 p-6"><i class="fas fa-camera text-indigo-300 text-xl"></i><p class="font-semibold mt-3">4 · Photograph</p><p class="text-gray-400 mt-1">Anyone takes a photo and uploads it on the verify page.</p></div>
+            <div class="rounded-3xl bg-white/5 p-6"><i class="fas fa-circle-check text-emerald-300 text-xl"></i><p class="font-semibold mt-3">5 · Verify</p><p class="text-gray-400 mt-1">We find the label, straighten it, decode the code and check the records.</p></div>
+        </div>
+        <div class="grid md:grid-cols-3 gap-4 mt-10 text-sm">
+            <div class="rounded-3xl border border-white/10 p-6"><p class="text-emerald-300 font-semibold"><i class="fas fa-check-circle mr-1"></i> Genuine</p><p class="text-gray-400 mt-1">Hidden code found, issued for this item, blockchain record intact.</p></div>
+            <div class="rounded-3xl border border-white/10 p-6"><p class="text-amber-300 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i> Suspicious</p><p class="text-gray-400 mt-1">Valid code, but the label was revoked or scanned from many places (possible copy).</p></div>
+            <div class="rounded-3xl border border-white/10 p-6"><p class="text-red-300 font-semibold"><i class="fas fa-circle-xmark mr-1"></i> Not genuine</p><p class="text-gray-400 mt-1">The emblem carries no hidden code (decoder returns 000000000000).</p></div>
+        </div>
+    </div>
+</section>
+
+<section id="blockchain" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 grid lg:grid-cols-2 gap-14 items-center">
+    <div class="card p-8">
+        <p class="text-sm text-gray-500">Network</p><p class="font-display text-3xl font-semibold">{{ chain.mode_label }}</p>
+        <div class="grid grid-cols-3 gap-4 mt-6 text-center">
+            <div><p class="font-display text-3xl font-semibold">{{ chain.minted }}</p><p class="text-xs text-gray-500">pieces minted</p></div>
+            <div><p class="font-display text-3xl font-semibold">{{ chain.transfers }}</p><p class="text-xs text-gray-500">sales recorded</p></div>
+            <div><p class="font-display text-3xl font-semibold">{{ labels }}</p><p class="text-xs text-gray-500">active labels</p></div>
+        </div>
+    </div>
+    <div>
+        <p class="eyebrow">Lock 2 · Blockchain record</p>
+        <h2 class="text-4xl font-semibold text-gray-900 mt-2">History that can't be rewritten</h2>
+        <p class="text-gray-600 mt-4 leading-relaxed">When a piece is approved it is minted as a token owned by its potter. Every completed sale is written as a transfer, and every security label's fingerprint is anchored too. Each block is linked to the previous one by a cryptographic hash — change one record and verification fails.</p>
+        <p class="text-gray-600 mt-3">Potters earn a royalty automatically whenever their work is resold.</p>
+    </div>
+</section>
+{% endblock %}

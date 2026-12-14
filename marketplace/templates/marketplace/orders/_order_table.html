@@ -1,0 +1,31 @@
+{% load market %}
+<div class="card overflow-x-auto">
+<table class="min-w-full text-sm">
+    <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr>
+        <th class="px-4 py-3">Piece</th><th class="px-4 py-3">{% if role == 'buyer' %}Seller{% else %}Buyer{% endif %}</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Date</th><th class="px-4 py-3 text-right"></th>
+    </tr></thead>
+    <tbody class="divide-y divide-gray-100">
+    {% for t in rows %}
+    <tr class="hover:bg-gray-50">
+        <td class="px-4 py-3"><div class="flex items-center gap-3">
+            {% if t.product.main_image %}<img src="{{ t.product.main_image }}" class="w-10 h-10 rounded-lg object-cover" alt="">{% endif %}
+            <div><p class="font-semibold">{{ t.product.name }}</p><p class="text-xs text-gray-500 mono">{{ t.product.unique_code }}</p></div></div></td>
+        <td class="px-4 py-3">{% if role == 'buyer' %}{{ t.from_user.display_name }}{% else %}{{ t.to_user.display_name }}{% endif %}</td>
+        <td class="px-4 py-3 font-semibold">¥{{ t.sale_price|yen }}</td>
+        <td class="px-4 py-3"><span class="badge {{ t.status|status_color }}">{{ t.get_status_display }}</span>
+            {% if role == 'seller' and t.status == 'completed' %}<span class="badge {% if t.seller_paid %}bg-green-50 text-green-700{% else %}bg-gray-100 text-gray-600{% endif %} ml-1">{% if t.seller_paid %}Paid out{% else %}Payout pending{% endif %}</span>{% endif %}</td>
+        <td class="px-4 py-3 text-gray-500">{{ t.created_at|date:"M d, Y" }}</td>
+        <td class="px-4 py-3 text-right whitespace-nowrap">
+            {% if role == 'buyer' %}
+                {% if t.status == 'pending_payment' %}<a href="{% url 'orders:upload_receipt' t.pk %}" class="btn-primary text-xs py-1.5 px-3">Upload receipt</a>{% endif %}
+                <a href="{% url 'orders:order_detail' t.pk %}" class="text-indigo-600 hover:underline ml-2">Details</a>
+            {% else %}
+                {% if t.status == 'pending_verification' %}<a href="{% url 'orders:verify_receipt' t.pk %}" class="btn-primary text-xs py-1.5 px-3">Verify</a>{% endif %}
+                <a href="{% url 'orders:sale_detail' t.pk %}" class="text-indigo-600 hover:underline ml-2">Details</a>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>

@@ -1,0 +1,53 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Admin Dashboard</h1>
+<div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+    {% include "panel/_stat.html" with label="Users" value=stats.total_users icon="fa-users" %}
+    {% include "panel/_stat.html" with label="Products" value=stats.total_products icon="fa-box" sub=stats.listed_products|stringformat:"s"|add:" listed" %}
+    {% include "panel/_stat.html" with label="Awaiting approval" value=stats.pending_approval icon="fa-hourglass-half" color="text-yellow-500" %}
+    {% include "panel/_stat.html" with label="Awaiting verification" value=stats.pending_verification icon="fa-receipt" color="text-blue-500" %}
+    {% include "panel/_stat.html" with label="Completed sales" value=stats.completed_sales icon="fa-check-circle" color="text-green-500" %}
+    {% with v=stats.total_revenue|yen %}{% include "panel/_stat.html" with label="Sales volume" value="¥"|add:v icon="fa-yen-sign" color="text-green-600" %}{% endwith %}
+    {% with v=stats.total_platform_fees|yen %}{% include "panel/_stat.html" with label="Platform fees" value="¥"|add:v icon="fa-percent" color="text-purple-500" %}{% endwith %}
+    {% with v=stats.total_royalties|yen %}{% include "panel/_stat.html" with label="Royalties generated" value="¥"|add:v icon="fa-crown" color="text-amber-500" %}{% endwith %}
+</div>
+
+<a href="{% url 'panel:blockchain' %}" class="block card p-5 mb-6 hover:border-emerald-200">
+    <div class="flex flex-wrap items-center gap-4">
+        <div class="w-12 h-12 rounded-xl flex items-center justify-center {% if chain.enabled and chain.connected %}bg-emerald-100 text-emerald-600{% else %}bg-red-100 text-red-600{% endif %}"><i class="fas fa-link text-xl"></i></div>
+        <div class="flex-1">
+            <p class="font-semibold text-gray-900">Blockchain: {{ chain.mode_label }} {% if not chain.enabled %}(disabled){% endif %}</p>
+            <p class="text-sm text-gray-500">{{ chain.detail }}</p>
+        </div>
+        <div class="flex gap-6 text-center text-sm">
+            <div><p class="font-bold text-lg">{{ chain.minted }}</p><p class="text-gray-500">minted</p></div>
+            <div><p class="font-bold text-lg">{{ chain.transfers }}</p><p class="text-gray-500">transfers</p></div>
+            <div><p class="font-bold text-lg {% if chain.unminted_products or chain.failed_transfers %}text-amber-600{% endif %}">{{ chain.unminted_products|add:chain.failed_transfers }}</p><p class="text-gray-500">queued</p></div>
+        </div>
+    </div>
+</a>
+
+<div class="grid xl:grid-cols-2 gap-6">
+    <div class="card">
+        <div class="p-5 border-b flex justify-between"><h2 class="font-semibold">Payments awaiting verification</h2><a href="{% url 'panel:transfers' %}?status=pending_verification" class="text-sm text-indigo-600">All</a></div>
+        <ul class="divide-y divide-gray-100 text-sm">
+            {% for t in pending_transfers %}<li class="p-4 flex justify-between items-center"><span><strong>{{ t.product.name }}</strong> · {{ t.to_user.display_name }} · ¥{{ t.sale_price|yen }}</span><a href="{% url 'panel:transfer_detail' t.pk %}" class="btn-primary text-xs py-1.5 px-3">Review</a></li>
+            {% empty %}<li class="p-6 text-center text-gray-500">Nothing to verify.</li>{% endfor %}
+        </ul>
+    </div>
+    <div class="card">
+        <div class="p-5 border-b flex justify-between"><h2 class="font-semibold">Recent products</h2><a href="{% url 'panel:products' %}" class="text-sm text-indigo-600">All</a></div>
+        <ul class="divide-y divide-gray-100 text-sm">
+            {% for p in recent_products %}<li class="p-4 flex justify-between items-center"><a href="{{ p.get_absolute_url }}" class="hover:text-indigo-600"><strong>{{ p.name }}</strong> <span class="text-gray-400">by {{ p.creator.display_name }}</span></a><span class="badge {{ p.status|status_color }}">{{ p.get_status_display }}</span></li>{% endfor %}
+        </ul>
+    </div>
+    <div class="card xl:col-span-2">
+        <div class="p-5 border-b"><h2 class="font-semibold">Recent transfers</h2></div>
+        <ul class="divide-y divide-gray-100 text-sm">
+            {% for t in recent_transfers %}<li class="p-4 flex justify-between items-center"><a href="{% url 'panel:transfer_detail' t.pk %}" class="hover:text-indigo-600">#{{ t.pk }} <strong>{{ t.product.name }}</strong> · {{ t.from_user.display_name }} → {{ t.to_user.display_name }} · ¥{{ t.sale_price|yen }}</a><span class="badge {{ t.status|status_color }}">{{ t.get_status_display }}</span></li>
+            {% empty %}<li class="p-6 text-center text-gray-500">No transfers yet.</li>{% endfor %}
+        </ul>
+    </div>
+</div>
+{% endblock %}

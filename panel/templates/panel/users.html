@@ -1,0 +1,51 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Users{% endblock %}
+{% block panel %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Users</h1>
+    <form method="get" class="flex gap-2">
+        <input name="search" value="{{ request.GET.search }}" placeholder="Username or email" class="input py-2">
+        <select name="role" class="input py-2 w-36"><option value="">All roles</option>{% for v, l in roles %}<option value="{{ v }}" {% if request.GET.role == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+        <button class="btn-primary py-2">Filter</button>
+    </form>
+</div>
+<div class="card overflow-x-auto">
+<table class="min-w-full text-sm">
+    <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-4 py-3">User</th><th class="px-4 py-3">Role</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Joined</th><th class="px-4 py-3 text-right">Actions</th></tr></thead>
+    <tbody class="divide-y divide-gray-100">
+    {% for u in page_obj %}
+    <tr class="align-top">
+        <td class="px-4 py-3"><p class="font-semibold">{{ u.display_name }}</p><p class="text-xs text-gray-500">{{ u.email }}</p></td>
+        <td class="px-4 py-3">
+            {% if u.pk == request.user.pk %}<span class="badge bg-indigo-100 text-indigo-700">{{ u.get_role_display }}</span>
+            {% else %}<form method="post" action="{% url 'panel:change_role' u.pk %}">{% csrf_token %}<select name="role" onchange="this.form.submit()" class="text-xs border rounded px-2 py-1">{% for v, l in roles %}<option value="{{ v }}" {% if u.role == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>{% endif %}
+        </td>
+        <td class="px-4 py-3 space-y-1">
+            {% if not u.is_active %}<span class="badge bg-gray-200 text-gray-700">{% if u.verified_email %}Deactivated{% else %}Unverified{% endif %}</span>{% else %}<span class="badge bg-green-100 text-green-700">Active</span>{% endif %}
+            {% if u.is_suspended %}<span class="badge bg-red-100 text-red-700" title="{{ u.suspension_reason }}">Suspended to {{ u.suspended_until|date:"M d" }}</span>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-gray-500">{{ u.date_joined|date:"M d, Y" }}</td>
+        <td class="px-4 py-3 text-right" x-data="{ suspend: false }">
+            {% if not u.is_admin %}
+            <div class="flex justify-end flex-wrap gap-2">
+                {% if not u.verified_email %}<form method="post" action="{% url 'panel:verify_user' u.pk %}">{% csrf_token %}<button class="text-xs text-blue-600 hover:underline">Verify email</button></form>{% endif %}
+                <form method="post" action="{% url 'panel:toggle_user' u.pk %}">{% csrf_token %}<button class="text-xs text-gray-600 hover:underline">{% if u.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+                {% if u.is_suspended %}<form method="post" action="{% url 'panel:unsuspend_user' u.pk %}">{% csrf_token %}<button class="text-xs text-green-600 hover:underline">Lift suspension</button></form>
+                {% else %}<button type="button" @click="suspend = !suspend" class="text-xs text-orange-600 hover:underline">Suspend</button>{% endif %}
+                <form method="post" action="{% url 'panel:delete_user' u.pk %}" x-data @submit="if(!confirm('Delete {{ u.display_name }}?')) $event.preventDefault()">{% csrf_token %}<button class="text-xs text-red-600 hover:underline">Delete</button></form>
+            </div>
+            <form x-show="suspend" x-cloak method="post" action="{% url 'panel:suspend_user' u.pk %}" class="mt-2 flex gap-2 justify-end">{% csrf_token %}
+                <input type="number" name="duration" value="7" min="1" class="w-16 border rounded px-2 py-1 text-xs" title="days">
+                <input name="reason" placeholder="Reason" class="border rounded px-2 py-1 text-xs">
+                <button class="text-xs bg-orange-600 text-white rounded px-2">Suspend</button>
+            </form>
+            {% else %}<span class="text-xs text-gray-400">—</span>{% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% paginate page_obj %}
+{% endblock %}

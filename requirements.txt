@@ -1,0 +1,34 @@
+asgiref==3.13.0
+black==26.10.1
+click==8.1.8
+colorama==0.4.6
+Django==5.2.20
+django-extensions==4.1
+django-jazzmin==3.0.5
+djangorestframework==3.18.3
+flake8==7.5.0
+MarkupSafe==3.0.3
+mccabe==0.7.0
+mypy-extensions==1.0.0
+packaging==24.2
+pathspec==1.1.1
+pillow==13.0.0
+platformdirs==4.3.7
+pycodestyle==2.15.0
+pyflakes==4.1.0
+pytokens==0.4.1
+sqlparse==0.6.1
+tzdata==2026.6
+Werkzeug==3.1.9
+
+# Marketplace + blockchain
+cryptography==51.0.1
+eth-account==0.14.0
+qrcode==8.2
+web3==8.0.0
+
+# Invisible security labels (image watermarking)
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+reedsolo==1.7.0
+reportlab==5.1.3

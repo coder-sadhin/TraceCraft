@@ -1,0 +1,30 @@
+{% load market %}
+{% if items %}
+<div class="card overflow-x-auto">
+    <table class="min-w-full text-sm">
+        <thead class="bg-gray-50 text-left text-gray-500 uppercase text-xs"><tr>
+            <th class="px-4 py-3">Piece</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Owner</th><th class="px-4 py-3 text-right">Actions</th>
+        </tr></thead>
+        <tbody class="divide-y divide-gray-100">
+        {% for p in items %}
+        <tr class="hover:bg-gray-50">
+            <td class="px-4 py-3"><a href="{{ p.get_absolute_url }}" class="flex items-center gap-3">
+                {% if p.main_image %}<img src="{{ p.main_image }}" class="w-12 h-12 rounded-lg object-cover" alt="">{% else %}<div class="w-12 h-12 rounded-lg bg-gray-100"></div>{% endif %}
+                <div><p class="font-semibold text-gray-900">{{ p.name }}</p><p class="text-xs text-gray-500 mono">{{ p.unique_code }}</p></div></a></td>
+            <td class="px-4 py-3 font-semibold">¥{{ p.current_price|yen }}</td>
+            <td class="px-4 py-3"><span class="badge {{ p.status|status_color }}">{{ p.get_status_display }}</span></td>
+            <td class="px-4 py-3">{% if p.current_owner_id == request.user.pk %}You{% else %}{{ p.current_owner.display_name }}{% endif %}</td>
+            <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                <a href="{{ p.get_absolute_url }}" class="text-indigo-600 hover:underline">View</a>
+                <a href="{{ p.get_trace_url }}" class="text-gray-500 hover:underline">Trace</a>
+                {% if p.creator_id == request.user.pk and p.current_owner_id == request.user.pk and p.status != 'pending_sale' and not p.sold_at %}<a href="{% url 'products:edit' p.unique_code %}" class="text-gray-500 hover:underline">Edit</a>{% endif %}
+                {% if p.current_owner_id == request.user.pk and p.is_approved and not p.is_listed and p.status != 'pending_sale' %}<a href="{% url 'products:resell' p.unique_code %}" class="text-green-600 hover:underline">Sell</a>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="card p-12 text-center text-gray-500"><i class="fas fa-box-open text-4xl text-gray-300 mb-3"></i><p>{{ empty }}</p></div>
+{% endif %}

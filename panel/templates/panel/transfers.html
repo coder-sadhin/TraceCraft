@@ -1,0 +1,29 @@
+{% extends "panel/base.html" %}
+{% load market %}
+{% block panel_title %}Transfers{% endblock %}
+{% block panel %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Ownership transfers</h1>
+    <form method="get"><select name="status" onchange="this.form.submit()" class="input py-2"><option value="">All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if request.GET.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+</div>
+<div class="card overflow-x-auto">
+<table class="min-w-full text-sm">
+    <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-4 py-3">#</th><th class="px-4 py-3">Product</th><th class="px-4 py-3">From → To</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Fee / Royalty</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Date</th><th></th></tr></thead>
+    <tbody class="divide-y divide-gray-100">
+    {% for t in page_obj %}
+    <tr>
+        <td class="px-4 py-3 text-gray-500">{{ t.pk }}</td>
+        <td class="px-4 py-3"><p class="font-semibold">{{ t.product.name }}</p><p class="text-xs mono text-gray-500">{{ t.product.unique_code }}</p></td>
+        <td class="px-4 py-3">{{ t.from_user.display_name }} → {{ t.to_user.display_name }}</td>
+        <td class="px-4 py-3 font-semibold">¥{{ t.sale_price|yen }}</td>
+        <td class="px-4 py-3 text-xs text-gray-500">¥{{ t.platform_fee|yen }} / ¥{{ t.royalty_amount|yen }}</td>
+        <td class="px-4 py-3"><span class="badge {{ t.status|status_color }}">{{ t.get_status_display }}</span></td>
+        <td class="px-4 py-3 text-gray-500 text-xs">{{ t.created_at|date:"M d, Y" }}</td>
+        <td class="px-4 py-3 text-right"><a href="{% url 'panel:transfer_detail' t.pk %}" class="text-indigo-600 hover:underline">Open</a></td>
+    </tr>
+    {% empty %}<tr><td colspan="8" class="p-10 text-center text-gray-500">No transfers.</td></tr>{% endfor %}
+    </tbody>
+</table>
+</div>
+{% paginate page_obj %}
+{% endblock %}
