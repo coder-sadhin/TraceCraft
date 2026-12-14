@@ -12,10 +12,10 @@
 {% for b in page_obj %}
 <div class="card p-4" x-data="{ open: false }">
     <div class="flex flex-wrap items-center gap-3 cursor-pointer" @click="open = !open">
-        <div class="w-14 h-14 rounded-xl {% if b.action == 'mint' %}bg-emerald-100 text-emerald-700{% elif b.action == 'transfer' %}bg-indigo-100 text-indigo-700{% else %}bg-gray-100 text-gray-600{% endif %} flex flex-col items-center justify-center"><span class="text-[10px] uppercase">block</span><span class="font-bold">{{ b.index }}</span></div>
+        <div class="w-14 h-14 rounded-xl {% if b.action == 'mint' %}bg-emerald-100 text-emerald-700{% elif b.action == 'transfer' %}bg-indigo-100 text-indigo-700{% elif b.action == 'label' %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-600{% endif %} flex flex-col items-center justify-center"><span class="text-[10px] uppercase">block</span><span class="font-bold">{{ b.index }}</span></div>
         <div class="flex-1 min-w-0">
-            <p class="font-semibold">{{ b.action|title }}
-                {% if b.action == 'mint' %}· token #{{ b.payload.token_id }} · {{ b.payload.product_code }}{% elif b.action == 'transfer' %}· token #{{ b.payload.token_id }} · ¥{{ b.payload.price }}{% endif %}</p>
+            <p class="font-semibold">{{ b.get_action_display }}
+                {% if b.action == 'mint' %}· token #{{ b.payload.token_id }} · {{ b.payload.product_code }}{% elif b.action == 'transfer' %}· token #{{ b.payload.token_id }} · ¥{{ b.payload.price }}{% elif b.action == 'label' %}· security label anchor · {{ b.payload.product_code }}{% endif %}</p>
             <p class="mono text-xs text-gray-500 truncate">hash {{ b.block_hash }}</p>
         </div>
         <span class="text-xs text-gray-400">{{ b.timestamp|slice:":19" }}</span>

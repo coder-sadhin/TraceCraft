@@ -140,21 +140,34 @@ class EthereumBackend:
         """Anchor a hash on-chain as the data of a zero-value transaction to the operator itself."""
         self._require_connection()
         op = self.operator()
-        tx_hash = self.w3.eth.send_transaction({'from': op, 'to': op, 'value': 0, 'gas': 60_000,
-                                                'data': '0x' + data_hash.removeprefix('0x')})
+        tx_hash = self.w3.eth.send_transaction(
+            {'from': op, 'to': op, 'value': 0, 'gas': 60_000, 'data': '0x' + data_hash.removeprefix('0x')}
+        )
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
-        return {'transaction_hash': self.w3.to_hex(tx_hash), 'block_number': receipt.blockNumber,
-                'gas_used': receipt.gasUsed}
+        return {
+            'transaction_hash': self.w3.to_hex(tx_hash),
+            'block_number': receipt.blockNumber,
+            'gas_used': receipt.gasUsed,
+        }
 
     def find_anchor(self, data_hash, tx_hash=''):
         if not tx_hash:
             return None
         self._require_connection()
-        tx = self.w3.eth.get_transaction(tx_hash)
+        from web3.exceptions import TransactionNotFound
+
+        try:
+            tx = self.w3.eth.get_transaction(tx_hash)
+        except TransactionNotFound:
+            return None
         data = tx['input'].hex() if hasattr(tx['input'], 'hex') else str(tx['input'])
         valid = data.removeprefix('0x').lower() == data_hash.removeprefix('0x').lower()
-        return {'transaction_hash': tx_hash, 'block_number': tx['blockNumber'], 'valid': valid,
-                'reason': '' if valid else 'on-chain data does not match'}
+        return {
+            'transaction_hash': tx_hash,
+            'block_number': tx['blockNumber'],
+            'valid': valid,
+            'reason': '' if valid else 'on-chain data does not match',
+        }
 
     def owner_of(self, token_id):
         self._require_connection()

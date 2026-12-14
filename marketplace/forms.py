@@ -49,6 +49,7 @@ class ProductForm(StyledFormMixin, forms.ModelForm):
             'location',
             'dimensions',
             'weight',
+            'digital_file',
         ]
         labels = {'royalty_percentage': 'Royalty on resales (%)'}
         widgets = {
@@ -68,12 +69,32 @@ class ProductForm(StyledFormMixin, forms.ModelForm):
         self.fields['category'].empty_label = 'Select category'
         self.fields['royalty_percentage'].min_value = 0
         self.fields['royalty_percentage'].max_value = 20
+        self.fields['product_type'].widget.attrs['x-model'] = 'ptype'  # shows the file field for digital assets
+        self.fields['digital_file'].label = 'Digital file (delivered to the buyer)'
 
     def clean_royalty_percentage(self):
         value = self.cleaned_data['royalty_percentage']
         if value is None or value < 0 or value > 20:
             raise forms.ValidationError('Royalty must be between 0 and 20%.')
         return value
+
+    DIGITAL_EXT = ('.zip', '.pdf', '.stl', '.obj', '.png', '.jpg', '.jpeg', '.svg', '.txt')
+    DIGITAL_MAX = 50 * 1024 * 1024
+
+    def clean_digital_file(self):
+        f = self.cleaned_data.get('digital_file')
+        if f and hasattr(f, 'size'):
+            if not f.name.lower().endswith(self.DIGITAL_EXT):
+                raise forms.ValidationError('Allowed: ZIP, PDF, STL, OBJ, PNG, JPG, SVG or TXT.')
+            if f.size > self.DIGITAL_MAX:
+                raise forms.ValidationError('The file must be 50 MB or smaller.')
+        return f
+
+    def clean(self):
+        data = super().clean()
+        if data.get('product_type') == Product.TYPE_DIGITAL and not data.get('digital_file'):
+            self.add_error('digital_file', 'Digital assets need a file that buyers can download.')
+        return data
 
 
 class ResaleForm(StyledFormMixin, forms.Form):

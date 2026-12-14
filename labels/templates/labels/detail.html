@@ -29,9 +29,11 @@
                 <p class="text-xs uppercase tracking-wider text-gray-500">Hidden security code <span class="normal-case tracking-normal">(not printed — only for your records)</span></p>
                 <p class="mono text-3xl font-semibold text-gray-900 mt-1">{{ label.formatted_code }}</p>
                 <p class="text-xs text-gray-500 mt-2">{% if label.anchor_tx %}<i class="fas fa-link text-emerald-500"></i> Anchored on {{ label.anchor_network }} · <span class="mono">{{ label.anchor_tx|truncatechars:22 }}</span>{% else %}<i class="fas fa-triangle-exclamation text-amber-500"></i> Not anchored on-chain yet{% endif %}</p>
-                {% if not label.anchor_tx and label.status != 'revoked' %}<form method="post" action="{% url 'labels:anchor' label.pk %}" class="mt-2">{% csrf_token %}<button class="text-xs text-indigo-600 hover:underline">Anchor now</button></form>{% endif %}
+                {% if can_manage and not label.anchor_tx and label.status != 'revoked' %}<form method="post" action="{% url 'labels:anchor' label.pk %}" class="mt-2">{% csrf_token %}<button class="text-xs text-indigo-600 hover:underline">Anchor now</button></form>{% endif %}
             </div>
-            {% if label.status != 'revoked' %}
+            {% if not can_manage %}
+            <div class="card p-5 text-sm text-gray-600"><i class="fas fa-lock mr-2 text-gray-400"></i>This piece now belongs to <strong>{{ label.product.current_owner.display_name }}</strong>. Only the current owner (or an admin) can print, revoke or re-issue its label.</div>
+            {% elif label.status != 'revoked' %}
             <div class="card p-5 space-y-3">
                 <p class="font-semibold text-gray-900"><i class="fas fa-print mr-2 text-indigo-600"></i>Print</p>
                 <div class="flex flex-wrap gap-2">

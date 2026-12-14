@@ -24,7 +24,7 @@ from labels.models import (
     SecurityLabel,
     calibration_code,
 )
-from labels.views import LABEL_MM, draw_label_grid, uploaded_photos, valid_photo
+from labels.views import LABEL_MM, draw_label_grid, readable_images, uploaded_photos, valid_photo
 from labels.watermark import embed as wm_embed
 from labels.watermark import metrics as wm_metrics
 from labels.watermark.codec import CODE_DIGITS
@@ -216,10 +216,10 @@ def lab(request):
         files = uploaded_photos(request)
         target = request.POST.get('target', '')
         expected = request.POST.get('expected', '').strip() if target == 'custom' else target
-        if files and all(valid_photo(f) for f in files):
+        if files and all(valid_photo(f) for f in files) and readable_images(files):
             ctx['scan'] = services.verify_upload(files, request, source='lab', expected_code=expected)
         else:
-            messages.error(request, 'Upload 1–3 photos (JPG/PNG/WEBP).')
+            messages.error(request, 'Upload 1–3 readable photos (JPG/PNG/WEBP).')
     lab_scans = ScanRecord.objects.filter(source='lab').exclude(expected_code='')
     total = lab_scans.count()
     correct = lab_scans.filter(decoded_code=F('expected_code')).count() if total else 0

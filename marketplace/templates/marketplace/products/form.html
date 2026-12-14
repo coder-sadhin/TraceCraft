@@ -8,7 +8,7 @@
         <p class="text-gray-600 mt-1">{% if mode == 'edit' %}<span class="mono">{{ product.unique_code }}</span>{% else %}After admin approval your piece is listed and minted on the blockchain.{% endif %}</p>
     </div>
     {% if form.non_field_errors %}<div class="mb-4 rounded-lg bg-red-50 border border-red-200 p-4 text-sm text-red-700">{{ form.non_field_errors }}</div>{% endif %}
-    <form method="post" enctype="multipart/form-data" class="space-y-6">
+    <form method="post" enctype="multipart/form-data" class="space-y-6" x-data="{ ptype: '{{ form.product_type.value|default:'physical' }}' }">
         {% csrf_token %}
         <div class="card p-6 space-y-5">
             <h2 class="font-semibold text-gray-900"><i class="fas fa-info-circle text-indigo-500 mr-2"></i>Basics</h2>
@@ -17,6 +17,13 @@
             <div class="grid sm:grid-cols-2 gap-5">
                 {% include "marketplace/products/_field.html" with field=form.category %}
                 {% include "marketplace/products/_field.html" with field=form.product_type %}
+            </div>
+            <div x-show="ptype === 'digital'" x-cloak class="rounded-2xl border border-dashed border-gray-300 p-4">
+                <label class="form-label" for="{{ form.digital_file.id_for_label }}">{{ form.digital_file.label }} <span class="text-red-500">*</span></label>
+                {% if form.instance.digital_file %}<p class="text-xs text-gray-500 mb-2"><i class="fas fa-paperclip mr-1"></i>Current: {{ form.instance.digital_file.name|cut:"digital/" }}</p>{% endif %}
+                <input type="file" name="digital_file" id="{{ form.digital_file.id_for_label }}" class="text-sm">
+                <p class="text-xs text-gray-500 mt-1">ZIP, PDF, STL, OBJ, PNG, JPG, SVG or TXT · max 50 MB · buyers get a 7-day download link after payment is verified.</p>
+                {% for e in form.digital_file.errors %}<p class="form-error">{{ e }}</p>{% endfor %}
             </div>
         </div>
         <div class="card p-6 space-y-5">

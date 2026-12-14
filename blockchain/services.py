@@ -308,12 +308,18 @@ def anchor_hash(kind, data_hash, meta=None):
 
 
 def check_anchor(data_hash, network, tx_hash=''):
-    """Look up an anchored hash. Returns dict(valid, reason, ...) or None if not found."""
+    """Look up an anchored hash.
+
+    Returns dict(valid=True/False, reason) when found, None when the chain is reachable
+    but the record does not exist, and dict(unavailable=True) when the chain can't be reached.
+    """
     try:
         if network == NETWORK_ETHEREUM:
             from blockchain.backends.ethereum import EthereumBackend
+
             return EthereumBackend(get_config()).find_anchor(data_hash, tx_hash)
         from blockchain.backends.local import LocalLedgerBackend
+
         return LocalLedgerBackend().find_anchor(data_hash)
     except Exception as exc:
-        return {'valid': False, 'reason': f'chain unavailable: {exc}'[:200]}
+        return {'valid': None, 'unavailable': True, 'reason': f'chain unavailable: {exc}'[:200]}

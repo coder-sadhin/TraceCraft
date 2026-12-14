@@ -14,7 +14,7 @@
 [![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-![Tests](https://img.shields.io/badge/tests-45%20passing-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-51%20passing-2ea44f?style=flat-square)
 ![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
 ![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
 ![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
@@ -359,7 +359,7 @@ curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/lab
 | `python manage.py label_codec decode photo.jpg` | Decode any photo |
 | `python manage.py label_codec benchmark --n 40` | Quick robustness benchmark |
 | `python manage.py label_evaluate` | Full evaluation → `docs/evaluation/` |
-| `python manage.py test` | 45 automated tests |
+| `python manage.py test` | 51 automated tests |
 
 ---
 
@@ -405,7 +405,7 @@ TraceCraft/
 
 ## 🧪 Quality
 
-- ✅ **45 automated tests**: codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ **51 automated tests** (incl. 6 end-to-end journeys): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
 - ✅ Every page checked for visitors, buyers, sellers and admins
 

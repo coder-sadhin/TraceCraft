@@ -11,7 +11,7 @@ from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
@@ -29,7 +29,32 @@ MAX_UPLOAD = 15 * 1024 * 1024
 
 
 def can_manage(user, product):
-    return user.is_authenticated and (user.is_admin or user.pk in (product.creator_id, product.current_owner_id))
+    """Issue, print, revoke or anchor a label: only the CURRENT owner of the piece (or an admin).
+
+    A previous owner must not be able to revoke or reprint the label of a piece they sold."""
+    return user.is_authenticated and (user.is_admin or user.pk == product.current_owner_id)
+
+
+def can_view(user, product):
+    """Read-only access to a label page: managers plus the original creator."""
+    return can_manage(user, product) or (user.is_authenticated and user.pk == product.creator_id)
+
+
+BAD_IMAGE_ERRORS = (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError)
+
+
+def readable_images(files):
+    """True if every upload is a real, openable image."""
+    for f in files:
+        try:
+            f.seek(0)
+            with Image.open(f) as im:
+                im.verify()
+        except BAD_IMAGE_ERRORS:
+            return False
+        finally:
+            f.seek(0)
+    return True
 
 
 def valid_photo(f):
@@ -100,7 +125,7 @@ def studio(request):
 def issue(request, product_code):
     product = get_object_or_404(Product, unique_code=product_code)
     if not can_manage(request.user, product):
-        messages.error(request, 'Only the creator, owner or an admin can issue a label for this item.')
+        messages.error(request, 'Only the current owner of this piece (or an admin) can issue its security label.')
         return redirect(product)
     if not product.is_approved:
         messages.error(request, 'The item must be approved before a security label can be issued.')
@@ -117,21 +142,23 @@ def issue(request, product_code):
     return redirect(label)
 
 
-def _get_label(request, pk):
+def _get_label(request, pk, manage=True):
     label = get_object_or_404(SecurityLabel.objects.select_related('product', 'design'), pk=pk)
-    if not can_manage(request.user, label.product):
+    allowed = can_manage(request.user, label.product) if manage else can_view(request.user, label.product)
+    if not allowed:
+        messages.error(request, 'Only the current owner of this piece (or an admin) can do that.')
         return None
     return label
 
 
 @login_required
 def detail(request, pk):
-    label = _get_label(request, pk)
+    label = _get_label(request, pk, manage=False)
     if label is None:
-        messages.error(request, 'You cannot view this label.')
         return redirect('main:index')
     return render(request, 'labels/detail.html', {
         'label': label, 'scans': label.scans.all()[:20], 'label_mm': LABEL_MM,
+        'can_manage': can_manage(request.user, label.product),
     })  # fmt: skip
 
 
@@ -216,11 +243,14 @@ def verify(request):
         if not files or not all(valid_photo(f) for f in files):
             messages.error(request, 'Please upload 1–3 photos (JPG, PNG, WEBP), each up to 15 MB.')
             return redirect('labels:verify')
+        if not readable_images(files):
+            messages.error(request, 'That file is not a readable photo. Please take a new picture of the label.')
+            return redirect('labels:verify')
         try:
             scan = services.verify_upload(files, request, source='web')
-        except Exception as exc:
+        except Exception:
             logger.exception('verify failed')
-            messages.error(request, f'Could not process the image: {exc}')
+            messages.error(request, 'Something went wrong while reading the photo. Please try again.')
             return redirect('labels:verify')
         return redirect(scan)
     return render(request, 'labels/verify.html', {'max_photos': services.MAX_PHOTOS})
@@ -245,20 +275,25 @@ def verify_result(request, scan_id):
 
 # ==================== JSON API ====================
 def _api_files(request):
+    """Returns (files, error_response)."""
     files = uploaded_photos(request, ('image', 'images', 'photo', 'photos'))
     if not files or not all(valid_photo(f) for f in files):
-        return None
-    return files
+        return None, JsonResponse({'status': 'error', 'result': 'error', 'code': None, 'error_code': 'NO_IMAGE',
+                                   'message': 'Send 1-3 image files (JPG/PNG/WEBP, max 15 MB) as "image".'},
+                                  status=400)  # fmt: skip
+    if not readable_images(files):
+        return None, JsonResponse({'status': 'error', 'result': 'error', 'code': None, 'error_code': 'INVALID_IMAGE',
+                                   'message': 'The uploaded file is not a readable image.'}, status=400)  # fmt: skip
+    return files, None
 
 
 @csrf_exempt
 @require_POST
 def api_decode(request):
     """Decoder only: POST image(s) -> {status, code, error_code}. ok | not_encoded (all zeros) | error."""
-    files = _api_files(request)
-    if files is None:
-        return JsonResponse({'status': 'error', 'code': None, 'error_code': 'NO_IMAGE',
-                             'message': 'Send 1-3 image files as "image".'}, status=400)  # fmt: skip
+    files, error = _api_files(request)
+    if error:
+        return error
     result = services.decode_photos([services.load_rgb(f) for f in files])
     return JsonResponse({
         'status': result.status, 'code': result.code, 'error_code': result.error_code or None,
@@ -272,10 +307,9 @@ def api_decode(request):
 @require_POST
 def api_verify(request):
     """Full verification: POST image(s) -> decode + record lookup + authenticity verdict."""
-    files = _api_files(request)
-    if files is None:
-        return JsonResponse({'result': 'error', 'error_code': 'NO_IMAGE', 'message': 'Send an image as "image".'},
-                            status=400)  # fmt: skip
+    files, error = _api_files(request)
+    if error:
+        return error
     scan = services.verify_upload(files, request, source='api')
     product = scan.label.product if scan.label else None
     return JsonResponse({

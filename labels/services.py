@@ -333,9 +333,20 @@ def verify_upload(uploaded_files, request=None, source='web', expected_code=''):
             )
             scan.details['anchor'] = anchor
             reasons += _copy_signals(label, ip)
-            if anchor is not None and not anchor.get('valid'):
+            notes = []
+            if anchor is not None and anchor.get('unavailable'):
+                # the node is offline: not evidence of forgery, so inform instead of flagging
+                notes.append('Note: the blockchain could not be reached right now, so the label anchor was not '
+                             're-checked.')  # fmt: skip
+            elif label.anchor_tx and anchor is None:
+                reasons.append('The blockchain record of this label could not be found on the chain.')
+            elif anchor is not None and not anchor.get('valid'):
                 reasons.append('The blockchain record of this label does not verify: ' + anchor.get('reason', ''))
             scan.result = ScanRecord.RESULT_SUSPICIOUS if reasons else ScanRecord.RESULT_GENUINE
+            reasons += notes
+            if not label.anchor_tx:  # informational only: the code itself is a valid issued label
+                reasons.append('Note: this label is not anchored on the blockchain yet; the owner can anchor it '
+                               'from the label page.')  # fmt: skip
             if source != 'lab':
                 label.scan_count += 1
                 label.last_scanned_at = timezone.now()

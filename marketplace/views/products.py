@@ -127,7 +127,7 @@ def list_product(request):
         messages.error(request, 'Your account is suspended. You cannot list products.')
         return redirect('main:index')
     initial = {'royalty_percentage': PlatformSettings.load().default_royalty_percent}
-    form = ProductForm(request.POST or None, initial=initial)
+    form = ProductForm(request.POST or None, request.FILES or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
             product = form.save(commit=False)
@@ -205,8 +205,7 @@ def product_detail(request, product_code):
             'similar': similar,
             'chain_token': product.chain_token(),
             'security_label': product.security_labels.exclude(status='revoked').first(),
-            'can_manage_label': user.is_authenticated
-            and (user.is_admin or user.pk in (product.creator_id, product.current_owner_id)),
+            'can_manage_label': user.is_authenticated and (user.is_admin or user.pk == product.current_owner_id),
             'is_owner': user.is_authenticated and user.pk == product.current_owner_id,
             'is_creator': user.is_authenticated and user.pk == product.creator_id,
         },
@@ -272,7 +271,7 @@ def edit_product(request, product_code):
     if product.status == Product.STATUS_PENDING_SALE:
         messages.error(request, 'Cannot edit product while a sale is pending.')
         return redirect(product)
-    form = ProductForm(request.POST or None, instance=product)
+    form = ProductForm(request.POST or None, request.FILES or None, instance=product)
     if request.method == 'POST' and form.is_valid():
         form.save()
         remove_ids = request.POST.getlist('remove_image')
@@ -320,6 +319,10 @@ def delete_product(request, product_code):
         messages.error(
             request, 'This product is recorded on the blockchain and cannot be deleted. ' 'Unlist it instead.'
         )
+        return redirect(product)
+    if product.security_labels.exists():
+        messages.error(request, 'This piece has a security label (and its scan history), so it cannot be deleted. '
+                                'Unlist it instead.')  # fmt: skip
         return redirect(product)
     product.delete()
     messages.success(request, 'Product deleted successfully.')

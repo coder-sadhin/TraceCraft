@@ -23,7 +23,7 @@
             <template x-if="!photos.length">
                 <label class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 cursor-pointer">
                     <span class="relative">
-                        <img src="{% static 'logo/label-original.png' %}" alt="" class="w-28 h-28 rounded-2xl shadow-lg">
+                        <img src="{% url 'main:sample_label' %}?original=1" alt="" class="w-28 h-28 rounded-2xl shadow-lg">
                         <span class="absolute -bottom-3 -right-3 w-11 h-11 rounded-full ink-bg text-white flex items-center justify-center shadow-lg"><i class="fas fa-camera"></i></span>
                     </span>
                     <span class="font-semibold text-gray-900 mt-7">Take or choose a photo</span>
@@ -46,13 +46,14 @@
                     <span @click.stop="remove(i)" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center"><i class="fas fa-times"></i></span>
                 </button>
             </template>
-            <label x-show="photos.length < max" class="w-16 h-16 rounded-2xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 cursor-pointer hover:border-indigo-400 hover:text-indigo-500 transition">
+            <label x-show="photos.length < max && !fallback" class="w-16 h-16 rounded-2xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 cursor-pointer hover:border-indigo-400 hover:text-indigo-500 transition">
                 <i class="fas fa-plus"></i><span class="text-[10px] mt-0.5">Add</span>
                 <input type="file" accept="image/*" capture="environment" class="hidden" @change="add($event)">
             </label>
             <p class="text-xs text-gray-500 ml-auto text-right" x-text="photos.length + ' / ' + max + ' photos'"></p>
         </div>
         <input type="file" name="photos" multiple class="hidden" x-ref="real">
+        <div x-ref="store" class="hidden"></div>
 
         <button class="btn-primary w-full py-3.5 mt-5 text-base" :disabled="!photos.length || busy" :class="(!photos.length || busy) && 'opacity-60 cursor-not-allowed'">
             <span x-show="!busy"><i class="fas fa-magnifying-glass"></i> Verify authenticity</span>
@@ -74,26 +75,42 @@
 <script>
 function verifyForm(max) {
     return {
-        max, photos: [], active: 0, busy: false,
+        max, photos: [], active: 0, busy: false, fallback: false,
         add(e) {
-            const f = e.target.files[0];
-            if (!f) return;
-            if (this.photos.length >= this.max) return;
-            this.photos.push({ file: f, url: URL.createObjectURL(f) });
+            const input = e.target;
+            const f = input.files[0];
+            if (!f || this.photos.length >= this.max) return;
+            const photo = { file: f, url: URL.createObjectURL(f), input: null };
+            this.photos.push(photo);
             this.active = this.photos.length - 1;
-            e.target.value = '';
-            this.sync();
+            if (this.sync()) {
+                input.value = '';
+            } else {
+                // Old browsers cannot assign files to an input: submit this input itself instead.
+                this.fallback = true;
+                this.$refs.real.removeAttribute('name');
+                input.name = 'photos';
+                photo.input = input;
+                this.$refs.store.appendChild(input);
+            }
         },
         remove(i) {
-            URL.revokeObjectURL(this.photos[i].url);
+            const p = this.photos[i];
+            URL.revokeObjectURL(p.url);
+            if (p.input) p.input.remove();
             this.photos.splice(i, 1);
             this.active = Math.max(0, Math.min(this.active, this.photos.length - 1));
-            this.sync();
+            if (!this.fallback) this.sync();
         },
         sync() {
-            const dt = new DataTransfer();
-            this.photos.forEach(p => dt.items.add(p.file));
-            this.$refs.real.files = dt.files;
+            try {
+                const dt = new DataTransfer();
+                this.photos.forEach(p => dt.items.add(p.file));
+                this.$refs.real.files = dt.files;
+                return this.$refs.real.files.length === this.photos.length;
+            } catch (err) {
+                return false;
+            }
         },
     };
 }

@@ -63,7 +63,7 @@
                         <a href="{% url 'products:resell' product.unique_code %}" class="btn-primary"><i class="fas fa-tag"></i> {% if is_creator and not history %}Re-list{% else %}Resell{% endif %}</a>
                         {% endif %}
                         {% if is_creator and not history %}<a href="{% url 'products:edit' product.unique_code %}" class="btn-secondary"><i class="fas fa-pen"></i> Edit</a>
-                        <form method="post" action="{% url 'products:delete' product.unique_code %}" x-data @submit="if (!confirm('Delete this piece permanently?')) $event.preventDefault()">{% csrf_token %}<button class="btn-secondary text-red-600"><i class="fas fa-trash"></i></button></form>{% endif %}
+                        {% if not security_label and not chain_token.is_minted %}<form method="post" action="{% url 'products:delete' product.unique_code %}" x-data @submit="if (!confirm('Delete this piece permanently?')) $event.preventDefault()">{% csrf_token %}<button class="btn-secondary text-red-600" title="Delete"><i class="fas fa-trash"></i></button></form>{% endif %}{% endif %}
                     </div>
                     {% else %}
                     <p class="text-sm text-orange-700"><i class="fas fa-clock mr-1"></i> A sale is pending — see <a href="{% url 'orders:my_sales' %}" class="underline">My Sales</a>.</p>

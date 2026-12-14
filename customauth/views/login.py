@@ -21,7 +21,8 @@ PASSWORD_RESET_TOKEN_LIFETIME = timezone.timedelta(hours=1)
 
 
 class LoginView(LoginView):
-    """ Custom login view """
+    """Custom login view"""
+
     template_name = 'customauth/login.html'
     form_class = LoginForm
 
@@ -47,6 +48,25 @@ class LoginView(LoginView):
             password = form.cleaned_data['password']
             user = authenticate(email=email, password=password)
 
+            if user is None:
+                # Django refuses inactive accounts in authenticate(). New accounts stay
+                # inactive until the email is confirmed, so explain instead of "invalid".
+                pending = User.objects.filter(email__iexact=email).first()
+                if pending and not pending.is_active and pending.check_password(password):
+                    if not pending.verified_email:
+                        pending.email_token = get_random_string(length=64)
+                        pending.save(update_fields=['email_token'])
+                        link = request.build_absolute_uri(
+                            reverse('customauth:confirm_email', args=[pending.email_token])
+                        )
+                        send_confirmation_email(link, pending)
+                        messages.warning(
+                            request, 'Please confirm your email first — we just sent you a new confirmation link.'
+                        )
+                    else:
+                        messages.error(request, 'This account has been deactivated. Please contact support.')
+                    return render(request, self.template_name, {'form': form})
+
             if user:
                 if not user.verified_email:
                     # Generate new token
@@ -62,8 +82,7 @@ class LoginView(LoginView):
                     send_confirmation_email(confirmation_link, user)
 
                     messages.warning(
-                        request,
-                        'Your email is not verified. A new confirmation link has been sent to your email.'
+                        request, 'Your email is not verified. A new confirmation link has been sent to your email.'
                     )
                     return render(request, self.template_name, {'form': form})
 
@@ -71,7 +90,7 @@ class LoginView(LoginView):
                     messages.error(
                         request,
                         f'Your account is suspended until {user.suspended_until:%Y-%m-%d %H:%M}. '
-                        f'Reason: {user.suspension_reason or "Violation of terms"}'
+                        f'Reason: {user.suspension_reason or "Violation of terms"}',
                     )
                     return render(request, self.template_name, {'form': form})
 
@@ -108,17 +127,12 @@ class ForgotPasswordView(View):
                 user.password_reset_token_created_at = timezone.now()
                 user.save()
 
-                reset_link = request.build_absolute_uri(
-                    reverse('customauth:set_password', kwargs={'token': token})
-                )
+                reset_link = request.build_absolute_uri(reverse('customauth:set_password', kwargs={'token': token}))
                 send_password_reset_email(reset_link, user)
 
             # Same message either way, so the form can't be used to probe
             # which emails have accounts.
-            messages.success(
-                request,
-                "If an account exists for that email, a password reset link has been sent."
-            )
+            messages.success(request, "If an account exists for that email, a password reset link has been sent.")
 
             return redirect('customauth:forgot_password')
 

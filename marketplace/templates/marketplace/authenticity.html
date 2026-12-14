@@ -24,7 +24,7 @@
         </div>
     </div>
     <div class="grid grid-cols-2 gap-4">
-        <figure class="card p-3"><img src="{% static 'logo/label-original.png' %}" class="rounded-2xl w-full" alt="Original"><figcaption class="text-center text-sm text-gray-600 mt-2">Original emblem</figcaption></figure>
+        <figure class="card p-3"><img src="{% url 'main:sample_label' %}?original=1" class="rounded-2xl w-full" alt="Original"><figcaption class="text-center text-sm text-gray-600 mt-2">Original emblem</figcaption></figure>
         <figure class="card p-3"><img src="{% url 'main:sample_label' %}" class="rounded-2xl w-full" alt="Encoded"><figcaption class="text-center text-sm text-gray-600 mt-2">With hidden code</figcaption></figure>
         <div class="col-span-2 card p-5 text-sm text-gray-600"><i class="fas fa-ruler-combined mr-2 text-gray-400"></i>512 × 512 px at 300 DPI = <strong class="text-gray-900">4.33 cm</strong> printed. Typical difference: PSNR ≈ 41 dB, SSIM ≈ 0.99.</div>
     </div>

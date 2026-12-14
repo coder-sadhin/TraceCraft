@@ -120,20 +120,25 @@ _SAMPLE = {}
 
 
 def sample_label(request):
-    """A demo emblem with a hidden code (for the before/after comparison on the home page)."""
+    """The default label design for the before/after comparisons on public pages.
+
+    ?original=1 returns the unencoded design, otherwise the same design with a
+    demo code hidden in it, so both halves always come from the same logo."""
     from django.http import HttpResponse
 
     from labels import services as label_services
     from labels.watermark import embed as wm_embed
 
     design = label_services.ensure_default_design()
-    key = (design.pk, design.strength)
+    original = request.GET.get('original') == '1'
+    key = (design.pk, design.image.name, design.strength, original)
     if key not in _SAMPLE:
-        encoded = wm_embed.encode(
-            label_services.design_rgb(design), '424242424242', label_services.secret_key(), design.strength
-        )
-        _SAMPLE.clear()
-        _SAMPLE[key] = label_services.png_bytes(encoded)
+        rgb = label_services.design_rgb(design)
+        if not original:
+            rgb = wm_embed.encode(rgb, '424242424242', label_services.secret_key(), design.strength)
+        if len(_SAMPLE) > 8:
+            _SAMPLE.clear()
+        _SAMPLE[key] = label_services.png_bytes(rgb)
     resp = HttpResponse(_SAMPLE[key], content_type='image/png')
-    resp['Cache-Control'] = 'public, max-age=3600'
+    resp['Cache-Control'] = 'public, max-age=600'
     return resp

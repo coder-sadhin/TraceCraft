@@ -228,5 +228,5 @@ python manage.py label_codec encode 123456789012 label.png       # encode
 python manage.py label_codec decode photo.jpg                    # decode any photo
 python manage.py label_codec benchmark --n 40                    # quick robustness check
 python manage.py label_evaluate --samples 5                      # full evaluation → docs/evaluation/
-python manage.py test labels                                     # 26 automated tests
+python manage.py test labels                                     # 32 automated tests (incl. end-to-end journeys)
 ```

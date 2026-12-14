@@ -299,8 +299,15 @@ def toggle_product(request, product_id):
 @require_POST
 def delete_product(request, product_id):
     product = get_object_or_404(Product, pk=product_id)
-    if product.transfers.exists() or product.chain_tokens.filter(status=ChainToken.STATUS_MINTED).exists():
-        messages.error(request, 'Cannot delete: this product has orders or a blockchain record. Archive it instead.')
+    if (
+        product.transfers.exists()
+        or product.chain_tokens.filter(status=ChainToken.STATUS_MINTED).exists()
+        or product.security_labels.exists()
+    ):
+        messages.error(
+            request,
+            'Cannot delete: this product has orders, a blockchain record or a security label. Archive it instead.',
+        )
         return redirect('panel:products')
     code, name = product.unique_code, product.name
     product.delete()
