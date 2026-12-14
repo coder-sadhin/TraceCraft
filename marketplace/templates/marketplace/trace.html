@@ -8,7 +8,7 @@
     <a href="{{ product.get_absolute_url }}" class="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-indigo-600 mb-4"><i class="fas fa-arrow-left"></i> View product page</a>
 
     <div class="flex items-start gap-4 mb-8">
-        <div class="w-16 h-16 sm:w-20 sm:h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg"><i class="fas fa-shield-alt text-white text-2xl sm:text-3xl"></i></div>
+        <div class="w-16 h-16 sm:w-20 sm:h-20 bg-linear-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg"><i class="fas fa-shield-alt text-white text-2xl sm:text-3xl"></i></div>
         <div class="flex-1 min-w-0">
             <p class="text-xs uppercase tracking-wider text-gray-500 font-semibold">Certificate of provenance</p>
             <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">{{ product.name }}</h1>
@@ -28,7 +28,7 @@
 
     <!-- Blockchain verification -->
     {% if v.minted %}
-    <div class="rounded-2xl p-6 mb-8 text-white shadow-lg {% if v.valid and v.owner_matches %}bg-gradient-to-r from-emerald-500 via-teal-500 to-green-600{% elif v.valid %}bg-gradient-to-r from-amber-500 to-orange-600{% else %}bg-gradient-to-r from-red-500 to-rose-700{% endif %}">
+    <div class="rounded-2xl p-6 mb-8 text-white shadow-lg {% if v.valid and v.owner_matches %}bg-linear-to-r from-emerald-500 via-teal-500 to-green-600{% elif v.valid %}bg-linear-to-r from-amber-500 to-orange-600{% else %}bg-linear-to-r from-red-500 to-rose-700{% endif %}">
         <div class="flex flex-col sm:flex-row sm:items-center gap-4">
             <div class="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0"><i class="fas {% if v.valid %}fa-link{% else %}fa-unlink{% endif %} text-2xl"></i></div>
             <div class="flex-1 min-w-0">
@@ -84,7 +84,7 @@
 
         <div class="card p-6">
             <div class="flex items-center gap-3 mb-4">
-                <div class="w-12 h-12 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center text-white"><i class="fas fa-hands"></i></div>
+                <div class="w-12 h-12 bg-linear-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center text-white"><i class="fas fa-hands"></i></div>
                 <div>
                     <h3 class="font-semibold text-gray-900">Original Potter</h3>
                     <a href="{% url 'users:public_profile' product.creator.username %}" class="text-indigo-600 hover:underline text-sm font-medium">{{ product.creator.display_name }}</a>
@@ -99,7 +99,7 @@
 
         <div class="card p-6">
             <div class="flex items-center gap-3 mb-4">
-                <div class="w-12 h-12 bg-gradient-to-br from-purple-400 to-indigo-600 rounded-full flex items-center justify-center text-white"><i class="fas fa-user"></i></div>
+                <div class="w-12 h-12 bg-linear-to-br from-purple-400 to-indigo-600 rounded-full flex items-center justify-center text-white"><i class="fas fa-user"></i></div>
                 <div>
                     <h3 class="font-semibold text-gray-900">Current Owner</h3>
                     <a href="{% url 'users:public_profile' product.current_owner.username %}" class="text-indigo-600 hover:underline text-sm font-medium">{{ product.current_owner.display_name }}</a>
@@ -121,11 +121,11 @@
         </div>
         <div class="p-6 sm:p-8">
             <div class="relative">
-                <div class="absolute left-6 top-0 bottom-0 w-1 bg-gradient-to-b from-green-500 via-indigo-500 to-emerald-500 rounded-full"></div>
+                <div class="absolute left-6 top-0 bottom-0 w-1 bg-linear-to-b from-green-500 via-indigo-500 to-emerald-500 rounded-full"></div>
 
                 <div class="relative flex items-start mb-10">
                     <div class="absolute left-4 w-5 h-5 rounded-full bg-green-500 border-4 border-white shadow-xl z-10"></div>
-                    <div class="ml-14 flex-1 bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl p-5 border border-green-100">
+                    <div class="ml-14 flex-1 bg-linear-to-r from-green-50 to-emerald-50 rounded-2xl p-5 border border-green-100">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                             <h4 class="font-bold text-green-900"><i class="fas fa-fire mr-1"></i> Created by {{ product.creator.display_name }}</h4>
                             <span class="text-xs text-gray-500 bg-white px-3 py-1 rounded-full border">{{ product.created_at|date:"F d, Y" }}</span>

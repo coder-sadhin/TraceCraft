@@ -2,39 +2,100 @@
 {% load static %}
 {% block title %}Verify a label — {{ SITE_NAME }}{% endblock %}
 {% block content %}
-<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid lg:grid-cols-2 gap-12 items-center">
+<section class="sand-bg border-b border-gray-200/70">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid lg:grid-cols-2 gap-12 items-center">
     <div>
-        <p class="eyebrow">Anti-counterfeit check</p>
-        <h1 class="text-5xl font-semibold text-gray-900 mt-2 leading-tight">Is your piece genuine?</h1>
-        <p class="text-gray-600 mt-4 text-lg">Take a photo of the TraceCraft emblem on your ceramic. We read the code hidden invisibly in its colours and check it against the item's blockchain record.</p>
-        <ul class="mt-8 space-y-4 text-sm text-gray-700">
-            <li class="flex gap-3"><span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fas fa-sun"></i></span><span><strong>Good, even light.</strong> Daylight or a bright room; avoid glare and shadows on the label.</span></li>
-            <li class="flex gap-3"><span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fas fa-expand"></i></span><span><strong>Fill the frame.</strong> Hold the phone 10–20 cm away so the label covers most of the photo.</span></li>
-            <li class="flex gap-3"><span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fas fa-hand"></i></span><span><strong>Hold steady.</strong> Tap to focus first; a sharp photo decodes best.</span></li>
-        </ul>
+        <span class="chip"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Free · no app needed</span>
+        <h1 class="text-5xl sm:text-6xl font-semibold text-gray-900 mt-5 leading-[1.05]">Is your piece <em class="not-italic text-indigo-600">genuine?</em></h1>
+        <p class="text-gray-600 mt-5 text-lg leading-relaxed">Photograph the TraceCraft emblem on your ceramic. We read the code hidden <strong class="text-gray-900">invisibly</strong> in its colours and check it against the item's blockchain record.</p>
+        <div class="mt-8 grid grid-cols-3 gap-2 sm:gap-3">
+            <div class="card p-3 sm:p-4"><span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fas fa-sun"></i></span><p class="font-semibold text-xs sm:text-sm mt-2 sm:mt-3">Even light</p><p class="hidden sm:block text-xs text-gray-500 mt-0.5">Daylight or a bright room, no glare.</p></div>
+            <div class="card p-3 sm:p-4"><span class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fas fa-expand"></i></span><p class="font-semibold text-xs sm:text-sm mt-2 sm:mt-3">Fill the frame</p><p class="hidden sm:block text-xs text-gray-500 mt-0.5">10–20 cm away, whole emblem visible.</p></div>
+            <div class="card p-3 sm:p-4"><span class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas fa-hand"></i></span><p class="font-semibold text-xs sm:text-sm mt-2 sm:mt-3">Hold steady</p><p class="hidden sm:block text-xs text-gray-500 mt-0.5">Tap to focus. 2–3 photos help.</p></div>
+        </div>
     </div>
-    <form method="post" enctype="multipart/form-data" class="card p-6 sm:p-8" x-data="{ preview: '', busy: false }" @submit="busy = true">
+
+    <form method="post" enctype="multipart/form-data" class="card p-6 sm:p-8 shadow-xl shadow-gray-200/60"
+          x-data="verifyForm({{ max_photos }})" @submit="busy = true">
         {% csrf_token %}
-        <label class="block relative aspect-square rounded-3xl overflow-hidden cursor-pointer border-2 border-dashed border-gray-300 hover:border-indigo-400 transition bg-gray-50">
-            <template x-if="!preview">
-                <div class="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
-                    <img src="{% static 'logo/label-original.png' %}" alt="" class="w-32 h-32 rounded-2xl opacity-80 shadow">
-                    <p class="font-semibold text-gray-900 mt-5"><i class="fas fa-camera mr-2"></i>Take or choose a photo</p>
-                    <p class="text-sm text-gray-500 mt-1">of the emblem attached to your piece</p>
-                </div>
+        <div class="relative aspect-square rounded-3xl overflow-hidden border-2 border-dashed transition"
+             :class="photos.length ? 'border-transparent bg-gray-900' : 'border-gray-300 bg-gray-50 hover:border-indigo-400'">
+            <template x-if="!photos.length">
+                <label class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 cursor-pointer">
+                    <span class="relative">
+                        <img src="{% static 'logo/label-original.png' %}" alt="" class="w-28 h-28 rounded-2xl shadow-lg">
+                        <span class="absolute -bottom-3 -right-3 w-11 h-11 rounded-full ink-bg text-white flex items-center justify-center shadow-lg"><i class="fas fa-camera"></i></span>
+                    </span>
+                    <span class="font-semibold text-gray-900 mt-7">Take or choose a photo</span>
+                    <span class="text-sm text-gray-500 mt-1">of the emblem attached to your piece</span>
+                    <input type="file" accept="image/*" capture="environment" class="hidden" @change="add($event)">
+                </label>
             </template>
-            <img x-show="preview" :src="preview" class="absolute inset-0 w-full h-full object-contain bg-black" alt="">
-            <div x-show="busy" x-cloak class="absolute inset-0 bg-black/40">
-                <div class="absolute left-[8%] right-[8%] h-1 bg-indigo-400 shadow-[0_0_20px_4px_rgba(210,118,80,.8)] animate-scan"></div>
+            <img x-show="photos.length" :src="photos[active]?.url" class="absolute inset-0 w-full h-full object-contain" alt="">
+            <div x-show="busy" x-cloak class="absolute inset-0 bg-black/45">
+                <div class="absolute left-[8%] right-[8%] h-1 rounded-full bg-indigo-400 shadow-[0_0_24px_6px_rgba(210,118,80,.8)] animate-scan"></div>
+                <p class="absolute bottom-5 inset-x-0 text-center text-white text-sm font-semibold"><i class="fas fa-circle-notch fa-spin mr-2"></i>Reading the hidden code…</p>
             </div>
-            <input type="file" name="photo" accept="image/*" capture="environment" required class="hidden"
-                   @change="const f = $event.target.files[0]; if (f) preview = URL.createObjectURL(f)">
-        </label>
-        <button class="btn-primary w-full py-3.5 mt-5 text-base" :disabled="!preview || busy" :class="(!preview || busy) && 'opacity-60'">
+        </div>
+
+        <!-- thumbnails -->
+        <div class="flex items-center gap-3 mt-4" x-show="photos.length" x-cloak>
+            <template x-for="(p, i) in photos" :key="p.url">
+                <button type="button" @click="active = i" class="relative w-16 h-16 rounded-2xl overflow-hidden ring-offset-2 transition" :class="active === i ? 'ring-2 ring-gray-900' : 'opacity-70'">
+                    <img :src="p.url" class="w-full h-full object-cover" alt="">
+                    <span @click.stop="remove(i)" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center"><i class="fas fa-times"></i></span>
+                </button>
+            </template>
+            <label x-show="photos.length < max" class="w-16 h-16 rounded-2xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 cursor-pointer hover:border-indigo-400 hover:text-indigo-500 transition">
+                <i class="fas fa-plus"></i><span class="text-[10px] mt-0.5">Add</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" @change="add($event)">
+            </label>
+            <p class="text-xs text-gray-500 ml-auto text-right" x-text="photos.length + ' / ' + max + ' photos'"></p>
+        </div>
+        <input type="file" name="photos" multiple class="hidden" x-ref="real">
+
+        <button class="btn-primary w-full py-3.5 mt-5 text-base" :disabled="!photos.length || busy" :class="(!photos.length || busy) && 'opacity-60 cursor-not-allowed'">
             <span x-show="!busy"><i class="fas fa-magnifying-glass"></i> Verify authenticity</span>
-            <span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Decoding hidden code…</span>
+            <span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Verifying…</span>
         </button>
-        <p class="text-xs text-gray-500 text-center mt-3">Your photo is stored with the scan record to help detect counterfeits.</p>
+        <p class="text-xs text-gray-500 text-center mt-3"><i class="fas fa-lock mr-1"></i>Photos are stored with the scan record to help detect counterfeits.</p>
     </form>
 </div>
+</section>
+
+<section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid md:grid-cols-3 gap-5">
+    <div class="card p-6"><p class="text-emerald-600 font-semibold"><i class="fas fa-circle-check mr-1"></i> Genuine</p><p class="text-sm text-gray-600 mt-2">The hidden code belongs to an issued label, its blockchain anchor is intact, and nothing looks unusual.</p></div>
+    <div class="card p-6"><p class="text-amber-600 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i> Suspicious</p><p class="text-sm text-gray-600 mt-2">A valid code, but the label was revoked or has been scanned from many places — it may be a copy.</p></div>
+    <div class="card p-6"><p class="text-red-600 font-semibold"><i class="fas fa-circle-xmark mr-1"></i> Not genuine</p><p class="text-sm text-gray-600 mt-2">The emblem carries no hidden code (decoder output <span class="mono">000000000000</span>) or an unknown one.</p></div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function verifyForm(max) {
+    return {
+        max, photos: [], active: 0, busy: false,
+        add(e) {
+            const f = e.target.files[0];
+            if (!f) return;
+            if (this.photos.length >= this.max) return;
+            this.photos.push({ file: f, url: URL.createObjectURL(f) });
+            this.active = this.photos.length - 1;
+            e.target.value = '';
+            this.sync();
+        },
+        remove(i) {
+            URL.revokeObjectURL(this.photos[i].url);
+            this.photos.splice(i, 1);
+            this.active = Math.max(0, Math.min(this.active, this.photos.length - 1));
+            this.sync();
+        },
+        sync() {
+            const dt = new DataTransfer();
+            this.photos.forEach(p => dt.items.add(p.file));
+            this.$refs.real.files = dt.files;
+        },
+    };
+}
+</script>
 {% endblock %}

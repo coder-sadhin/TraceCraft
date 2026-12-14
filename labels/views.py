@@ -1,12 +1,13 @@
+"""Public and seller-facing label views: label studio, printing, verification, API."""
+
 import io
 import logging
+from os.path import splitext
 
-import numpy as np
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
-from django.db.models import Count, Q
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.db.models import Q
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -18,25 +19,58 @@ from reportlab.pdfgen import canvas
 
 from labels import services
 from labels.models import LabelDesign, ScanRecord, SecurityLabel
-from labels.watermark import embed as wm_embed
-from labels.watermark import metrics as wm_metrics
-from labels.watermark.codec import CODE_DIGITS
+from labels.watermark.decode import ERRORS
 from marketplace.models import Product
-from panel.views import admin_required
 
 logger = logging.getLogger(__name__)
-LABEL_MM = 512 / 300 * 25.4  # 43.35 mm at 300 DPI
-UPLOAD_EXT = {'.png', '.jpg', '.jpeg', '.webp', '.heic', '.bmp'}
+LABEL_MM = 512 / 300 * 25.4  # 43.35 mm at 300 DPI (< 50 mm)
+UPLOAD_EXT = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'}
+MAX_UPLOAD = 15 * 1024 * 1024
 
 
-def _can_manage(user, product):
+def can_manage(user, product):
     return user.is_authenticated and (user.is_admin or user.pk in (product.creator_id, product.current_owner_id))
 
 
-def _valid_photo(f):
-    from os.path import splitext
+def valid_photo(f):
+    return bool(f) and splitext(f.name)[1].lower() in UPLOAD_EXT and f.size <= MAX_UPLOAD
 
-    return f and splitext(f.name)[1].lower() in UPLOAD_EXT and f.size <= 15 * 1024 * 1024
+
+def uploaded_photos(request, names=('photos', 'photo', 'image')):
+    files = []
+    for name in names:
+        files += request.FILES.getlist(name)
+    return files[: services.MAX_PHOTOS]
+
+
+# ---------------------------------------------------------------- PDF helpers
+def draw_label_grid(pdf, images, captions=None, title='', subtitle='', cols=3, gap_mm=12):
+    """Draw labels at exact physical size (43.35 mm) with cut marks; returns nothing."""
+    page_w, page_h = A4
+    size = LABEL_MM * mm
+    gap = gap_mm * mm
+    margin_x = (page_w - cols * size - (cols - 1) * gap) / 2
+    pdf.setFont('Helvetica-Bold', 12)
+    pdf.drawString(margin_x, page_h - 18 * mm, title)
+    pdf.setFont('Helvetica', 8)
+    pdf.drawString(margin_x, page_h - 23 * mm, subtitle)
+    row_h = size + gap + (5 * mm if captions else 0)
+    for i, img in enumerate(images):
+        r, c = divmod(i, cols)
+        x = margin_x + c * (size + gap)
+        y = page_h - 32 * mm - size - r * row_h
+        if y < 10 * mm:
+            break
+        pdf.drawImage(ImageReader(img), x, y, size, size)
+        pdf.setLineWidth(0.3)
+        for cx, cy in [(x, y), (x + size, y), (x, y + size), (x + size, y + size)]:  # cut marks
+            dx = -1 if cx == x else 1
+            dy = -1 if cy == y else 1
+            pdf.line(cx + dx * 1.5 * mm, cy, cx + dx * 5 * mm, cy)
+            pdf.line(cx, cy + dy * 1.5 * mm, cx, cy + dy * 5 * mm)
+        if captions:
+            pdf.setFont('Helvetica-Bold', 9)
+            pdf.drawCentredString(x + size / 2, y - 6 * mm, captions[i])
 
 
 # ==================== label studio (sellers) ====================
@@ -51,22 +85,31 @@ def studio(request):
     rows = []
     for p in products:
         active = next((lb for lb in p.security_labels.all() if lb.is_active), None)
-        rows.append({'product': p, 'label': active, 'can_issue': _can_manage(request.user, p)})
-    return render(request, 'labels/studio.html', {'rows': rows})
+        rows.append({'product': p, 'label': active, 'can_issue': can_manage(request.user, p)})
+    stats = {
+        'items': len(rows),
+        'labelled': sum(1 for r in rows if r['label']),
+        'scans': sum(r['label'].scan_count for r in rows if r['label']),
+    }
+    designs = LabelDesign.objects.filter(is_active=True)
+    return render(request, 'labels/studio.html', {'rows': rows, 'stats': stats, 'designs': designs})
 
 
 @login_required
 @require_POST
 def issue(request, product_code):
     product = get_object_or_404(Product, unique_code=product_code)
-    if not _can_manage(request.user, product):
+    if not can_manage(request.user, product):
         messages.error(request, 'Only the creator, owner or an admin can issue a label for this item.')
         return redirect(product)
     if not product.is_approved:
         messages.error(request, 'The item must be approved before a security label can be issued.')
         return redirect(product)
+    design = None
+    if request.POST.get('design'):
+        design = LabelDesign.objects.filter(pk=request.POST['design'], is_active=True).first()
     try:
-        label = services.issue_label(product, request.user, request=request)
+        label = services.issue_label(product, request.user, design=design, request=request)
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect(product)
@@ -76,7 +119,7 @@ def issue(request, product_code):
 
 def _get_label(request, pk):
     label = get_object_or_404(SecurityLabel.objects.select_related('product', 'design'), pk=pk)
-    if not _can_manage(request.user, label.product):
+    if not can_manage(request.user, label.product):
         return None
     return label
 
@@ -87,8 +130,16 @@ def detail(request, pk):
     if label is None:
         messages.error(request, 'You cannot view this label.')
         return redirect('main:index')
-    scans = label.scans.all()[:20]
-    return render(request, 'labels/detail.html', {'label': label, 'scans': scans, 'label_mm': LABEL_MM})
+    return render(request, 'labels/detail.html', {
+        'label': label, 'scans': label.scans.all()[:20], 'label_mm': LABEL_MM,
+    })  # fmt: skip
+
+
+@login_required
+def design_original(request, pk):
+    """The original (unencoded) image of a design, for side-by-side previews."""
+    design = get_object_or_404(LabelDesign, pk=pk)
+    return FileResponse(design.image.open('rb'), content_type='image/png')
 
 
 @login_required
@@ -106,46 +157,27 @@ def download_png(request, pk):
 
 @login_required
 def download_sheet(request, pk):
-    """A4 PDF: copies of the label at exact physical size (43.35 mm) with cut marks."""
+    """A4 PDF: copies of the label at exact physical size with cut marks."""
     label = _get_label(request, pk)
     if label is None:
         return redirect('main:index')
     try:
-        copies = max(1, min(int(request.GET.get('copies', 12)), 24))
+        copies = max(1, min(int(request.GET.get('copies', 12)), 15))
     except ValueError:
         copies = 12
     services.mark_printed(label)
+    with label.encoded_image.open('rb') as fh:
+        img = Image.open(fh).convert('RGB')
     buf = io.BytesIO()
     pdf = canvas.Canvas(buf, pagesize=A4)
-    page_w, page_h = A4
-    size = LABEL_MM * mm
-    gap = 12 * mm
-    cols = 3
-    margin_x = (page_w - cols * size - (cols - 1) * gap) / 2
-    with label.encoded_image.open('rb') as fh:
-        img = ImageReader(Image.open(fh).convert('RGB'))
-    pdf.setFont('Helvetica-Bold', 11)
-    pdf.drawString(margin_x, page_h - 18 * mm, f'TraceCraft security labels — {label.product.name}')
-    pdf.setFont('Helvetica', 8)
-    pdf.drawString(
-        margin_x,
-        page_h - 23 * mm,
-        f'Item {label.product.unique_code} · print at 100% / "Actual size" (no fit-to-page) · '
+    pdf.setTitle(f'TraceCraft labels {label.product.unique_code}')
+    draw_label_grid(
+        pdf,
+        [img] * copies,
+        title=f'TraceCraft security labels — {label.product.name}',
+        subtitle=f'Item {label.product.unique_code} · print at 100% / "Actual size" (no fit-to-page) · '
         f'label = {LABEL_MM:.1f} mm · colour printer, matte paper recommended',
     )
-    for i in range(copies):
-        r, c = divmod(i, cols)
-        x = margin_x + c * (size + gap)
-        y = page_h - 32 * mm - (r + 1) * size - r * gap
-        if y < 12 * mm:
-            break
-        pdf.drawImage(img, x, y, size, size)
-        pdf.setLineWidth(0.3)
-        for cx, cy in [(x, y), (x + size, y), (x, y + size), (x + size, y + size)]:  # cut marks
-            dx = -1 if cx == x else 1
-            dy = -1 if cy == y else 1
-            pdf.line(cx + dx * 1.5 * mm, cy, cx + dx * 5 * mm, cy)
-            pdf.line(cx, cy + dy * 1.5 * mm, cx, cy + dy * 5 * mm)
     pdf.showPage()
     pdf.save()
     buf.seek(0)
@@ -180,23 +212,23 @@ def anchor(request, pk):
 # ==================== public verification ====================
 def verify(request):
     if request.method == 'POST':
-        f = request.FILES.get('photo')
-        if not _valid_photo(f):
-            messages.error(request, 'Please upload a photo (JPG, PNG, WEBP) up to 15 MB.')
+        files = uploaded_photos(request)
+        if not files or not all(valid_photo(f) for f in files):
+            messages.error(request, 'Please upload 1–3 photos (JPG, PNG, WEBP), each up to 15 MB.')
             return redirect('labels:verify')
         try:
-            scan = services.verify_upload(f, request, source='web')
+            scan = services.verify_upload(files, request, source='web')
         except Exception as exc:
             logger.exception('verify failed')
             messages.error(request, f'Could not process the image: {exc}')
             return redirect('labels:verify')
         return redirect(scan)
-    return render(request, 'labels/verify.html')
+    return render(request, 'labels/verify.html', {'max_photos': services.MAX_PHOTOS})
 
 
 def verify_result(request, scan_id):
     scan = get_object_or_404(
-        ScanRecord.objects.select_related('label__product__creator', 'label__product__category'), pk=scan_id
+        ScanRecord.objects.select_related('label__product__creator__profile', 'label__product__category'), pk=scan_id
     )
     product = scan.label.product if scan.label else None
     trace = None
@@ -204,133 +236,53 @@ def verify_result(request, scan_id):
         from blockchain.services import verify_product
 
         trace = verify_product(product)
-    return render(request, 'labels/verify_result.html', {'scan': scan, 'product': product, 'trace': trace})
-
-
-# ==================== decoder lab (admin) ====================
-@admin_required
-def lab(request):
-    design = services.ensure_default_design()
-    ctx = {'design': design, 'code_digits': CODE_DIGITS}
-    if request.method == 'POST' and request.POST.get('mode') == 'encode':
-        code = request.POST.get('code', '').strip()
-        try:
-            strength = float(request.POST.get('strength', design.strength))
-            original = services.design_rgb(design)
-            encoded = wm_embed.encode(original, code, services.secret_key(), strength)
-            diff = np.clip(128 + (encoded.astype(np.int16) - original) * 12, 0, 255).astype(np.uint8)
-            request.session['lab_encoded'] = services.png_bytes(encoded).hex()
-            request.session['lab_diff'] = services.png_bytes(diff).hex()
-            ctx.update(encoded_code=code, strength=strength, quality=wm_metrics.report(original, encoded))
-        except ValueError as exc:
-            messages.error(request, str(exc))
-    elif request.method == 'POST' and request.POST.get('mode') == 'decode':
-        f = request.FILES.get('photo')
-        if _valid_photo(f):
-            scan = services.verify_upload(
-                f, request, source='lab', expected_code=request.POST.get('expected', '').strip()
-            )
-            ctx['scan'] = scan
-        else:
-            messages.error(request, 'Upload a photo.')
-    lab_scans = ScanRecord.objects.filter(source='lab').exclude(expected_code='')
-    stats = {
-        'total': lab_scans.count(),
-        'correct': sum(1 for s in lab_scans if s.lab_correct),
-    }
-    ctx.update(stats=stats, recent=ScanRecord.objects.filter(source='lab')[:15])
-    return render(request, 'labels/lab.html', ctx)
-
-
-@admin_required
-def lab_image(request, kind):
-    data = request.session.get('lab_encoded' if kind == 'encoded' else 'lab_diff')
-    if not data:
-        return HttpResponse(status=404)
-    resp = HttpResponse(bytes.fromhex(data), content_type='image/png')
-    if request.GET.get('download'):
-        resp['Content-Disposition'] = 'attachment; filename=encoded-logo.png'
-    return resp
-
-
-@admin_required
-def admin_labels(request):
-    labels = SecurityLabel.objects.select_related('product', 'issued_by')
-    if request.GET.get('status'):
-        labels = labels.filter(status=request.GET['status'])
-    q = request.GET.get('q', '').strip().replace(' ', '')
-    if q:
-        labels = labels.filter(
-            Q(code__icontains=q) | Q(product__unique_code__icontains=q) | Q(product__name__icontains=q)
-        )
-    scans = ScanRecord.objects.exclude(source='lab')
-    summary = dict(scans.values_list('result').annotate(c=Count('pk')))
-    summary['bad'] = summary.get('not_genuine', 0) + summary.get('unknown_code', 0)
-    return render(
-        request,
-        'labels/admin_labels.html',
-        {
-            'page_obj': Paginator(labels, 25).get_page(request.GET.get('page')),
-            'recent_scans': scans.select_related('label__product')[:15],
-            'summary': summary,
-            'total_scans': scans.count(),
-            'suspicious': scans.filter(result__in=['suspicious', 'unknown_code']).select_related('label__product')[
-                :10
-            ],
-            'statuses': SecurityLabel.STATUS_CHOICES,
-            'design': LabelDesign.default(),
-        },
-    )
+    error_title = ERRORS.get(scan.error_code, ('', ''))[0] if scan.error_code else ''
+    return render(request, 'labels/verify_result.html', {
+        'scan': scan, 'product': product, 'trace': trace, 'error_title': error_title,
+        'photo_checks': scan.details.get('photos', []) if isinstance(scan.details, dict) else [],
+    })  # fmt: skip
 
 
 # ==================== JSON API ====================
+def _api_files(request):
+    files = uploaded_photos(request, ('image', 'images', 'photo', 'photos'))
+    if not files or not all(valid_photo(f) for f in files):
+        return None
+    return files
+
+
 @csrf_exempt
 @require_POST
 def api_decode(request):
-    """Decoder only: POST image -> {status, code}. ok | not_encoded (all zeros) | error."""
-    f = request.FILES.get('image') or request.FILES.get('photo')
-    if not _valid_photo(f):
-        return JsonResponse({'status': 'error', 'code': None, 'message': 'Send an image file as "image".'}, status=400)
-    result = services.decode_photo(services.load_rgb(f))
-    return JsonResponse(
-        {
-            'status': result.status,
-            'code': result.code,
-            'message': result.message,
-            'hint': result.hint,
-            'confidence': round(result.confidence, 3),
-            'presence': round(result.presence, 3),
-        }
-    )
+    """Decoder only: POST image(s) -> {status, code, error_code}. ok | not_encoded (all zeros) | error."""
+    files = _api_files(request)
+    if files is None:
+        return JsonResponse({'status': 'error', 'code': None, 'error_code': 'NO_IMAGE',
+                             'message': 'Send 1-3 image files as "image".'}, status=400)  # fmt: skip
+    result = services.decode_photos([services.load_rgb(f) for f in files])
+    return JsonResponse({
+        'status': result.status, 'code': result.code, 'error_code': result.error_code or None,
+        'message': result.message, 'hint': result.hint, 'confidence': round(result.confidence, 3),
+        'presence': round(result.presence, 3), 'photos_used': result.photos_used,
+        'elapsed_ms': result.details.get('elapsed_ms'),
+    })  # fmt: skip
 
 
 @csrf_exempt
 @require_POST
 def api_verify(request):
-    """Full verification: POST image -> decode + record lookup + authenticity result."""
-    f = request.FILES.get('image') or request.FILES.get('photo')
-    if not _valid_photo(f):
-        return JsonResponse({'result': 'error', 'message': 'Send an image file as "image".'}, status=400)
-    scan = services.verify_upload(f, request, source='api')
+    """Full verification: POST image(s) -> decode + record lookup + authenticity verdict."""
+    files = _api_files(request)
+    if files is None:
+        return JsonResponse({'result': 'error', 'error_code': 'NO_IMAGE', 'message': 'Send an image as "image".'},
+                            status=400)  # fmt: skip
+    scan = services.verify_upload(files, request, source='api')
     product = scan.label.product if scan.label else None
-    return JsonResponse(
-        {
-            'scan_id': str(scan.pk),
-            'result': scan.result,
-            'result_label': scan.get_result_display(),
-            'decoder_status': scan.decoder_status,
-            'code': scan.decoded_code or None,
-            'reasons': scan.reasons,
-            'product': (
-                {
-                    'code': product.unique_code,
-                    'name': product.name,
-                    'creator': product.creator.display_name,
-                    'trace_url': request.build_absolute_uri(product.get_trace_url()),
-                }
-                if product
-                else None
-            ),
-            'result_url': request.build_absolute_uri(scan.get_absolute_url()),
-        }
-    )
+    return JsonResponse({
+        'scan_id': str(scan.pk), 'result': scan.result, 'result_label': scan.get_result_display(),
+        'decoder_status': scan.decoder_status, 'error_code': scan.error_code or None,
+        'code': scan.decoded_code or None, 'reasons': scan.reasons,
+        'product': {'code': product.unique_code, 'name': product.name, 'creator': product.creator.display_name,
+                    'trace_url': request.build_absolute_uri(product.get_trace_url())} if product else None,
+        'result_url': request.build_absolute_uri(scan.get_absolute_url()),
+    })  # fmt: skip

@@ -8,11 +8,11 @@
         <div>
             <div class="card p-6 sand-bg">
                 <div class="grid grid-cols-2 gap-4">
-                    <figure><img src="{% static 'logo/label-original.png' %}" class="rounded-2xl w-full shadow" alt="Original"><figcaption class="text-center text-xs text-gray-500 mt-2">Original emblem</figcaption></figure>
+                    <figure><img src="{% url 'labels:design_original' label.design_id %}" class="rounded-2xl w-full shadow" alt="Original"><figcaption class="text-center text-xs text-gray-500 mt-2">Original · {{ label.design.name|truncatechars:24 }}</figcaption></figure>
                     <figure><img src="{{ label.encoded_image.url }}" class="rounded-2xl w-full shadow" alt="Encoded"><figcaption class="text-center text-xs text-gray-500 mt-2">This label (hidden code)</figcaption></figure>
                 </div>
                 <dl class="grid grid-cols-4 gap-3 mt-6 text-center text-sm">
-                    <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">Size</dt><dd class="font-semibold">{{ label_mm|floatformat:1 }} mm</dd></div>
+                    <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">Size</dt><dd class="font-semibold">{{ label_mm|floatformat:1 }} mm</dd><dd class="text-[10px] text-gray-400">512 px @ 300 DPI</dd></div>
                     <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">PSNR</dt><dd class="font-semibold">{{ label.quality.psnr }} dB</dd></div>
                     <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">SSIM</dt><dd class="font-semibold">{{ label.quality.ssim }}</dd></div>
                     <div class="bg-white rounded-2xl p-3"><dt class="text-xs text-gray-500">ΔE avg</dt><dd class="font-semibold">{{ label.quality.delta_e_mean }}</dd></div>

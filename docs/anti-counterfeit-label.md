@@ -1,0 +1,232 @@
+# Invisible Anti-Counterfeit Label — Technical Documentation
+
+> **Project:** TraceCraft · cross-border handicraft traceability & anti-counterfeiting
+> **Module:** `labels/` (Django app) + `labels/watermark/` (codec library, framework-independent)
+
+---
+
+## 1. Goal
+
+Hide a **numeric code** inside an ordinary **colour-printed logo label** so that
+
+* the encoded label looks **virtually identical** to the original logo,
+* it can be printed on a **normal colour printer**, **smaller than 5 cm**,
+* a **phone photo** of the printed label lets the backend **recover the code**,
+* the code is checked against the **traceability system** (label registry + blockchain) to decide authenticity.
+
+This is *not* a QR code: nothing visible is added. The code lives in imperceptible colour variations spread over the whole logo.
+
+---
+
+## 2. Requirements → implementation
+
+| # | Requirement | Implementation | Where |
+|---|---|---|---|
+| I-1 | Embed a numeric code in a designated logo | 12-digit code → CRC-16 + Reed-Solomon → keyed spread pattern in the Cb channel | `watermark/codec.py`, `watermark/embed.py` |
+| I-2 | Visually indistinguishable | Chroma-only, perceptually masked, smooth 1.35 mm cells; PSNR ≈ 41 dB, SSIM ≈ 0.993 at strength 5 | `embed.py`, `metrics.py` |
+| I-3 | Ordinary colour printing, < 5 cm | 512 × 512 px at 300 DPI = **43.35 mm** (< 590 px / 50 mm); PNG at 300 DPI and an A4 PDF sheet with cut marks | `labels/views.py` |
+| I-4 | Phone photo upload | `/verify/` page with camera capture, 1–3 photos per check | `templates/labels/verify.html` |
+| I-5 | Recover the code from the photo | SIFT + RANSAC localisation, ECC sub-pixel refinement, informed decoding, multi-photo fusion | `watermark/locate.py`, `watermark/decode.py` |
+| I-6 | Verify via the traceability system | Code → `SecurityLabel` → product → blockchain anchor + copy detection → verdict | `labels/services.py` |
+| II-1 | Encoder: logo + code → encoded logo | `embed.encode(logo, code, key, strength)`, admin *Decoder lab*, `label_codec encode` | |
+| II-2 | Decoder: photo → code / all-zero | `decode.decode_images(photos, designs, key)` | |
+| II-3 | Validity: original → zeros, encoded → code, unreadable → error | Presence test + RS/CRC + quality gates + error codes | §5.6 |
+| II-4 | Label generation process | Product page → *Create security label* → PNG/PDF → print | |
+| II-5 | Capture & verification process | `/verify/` → decode → registry → blockchain → result page / JSON API | |
+
+---
+
+## 3. System overview
+
+```mermaid
+flowchart LR
+    subgraph Issue["Label generation (backend)"]
+        A[Product item] --> B[Generate 12-digit code<br/>Luhn check digit]
+        B --> C[CRC-16 + Reed-Solomon<br/>+ keyed scrambling]
+        C --> D[Encoder<br/>hide bits in logo colours]
+        D --> E[PNG 300 DPI / A4 PDF]
+        B --> F[(Blockchain anchor<br/>sha256 of code)]
+    end
+    E --> P[Colour printer] --> L[Physical label 4.3 cm]
+    L --> Ph[Phone photo] --> V
+    subgraph Verify["Verification (backend)"]
+        V[Upload 1-3 photos] --> G[Locate & rectify logo]
+        G --> H[Decode hidden bits]
+        H --> I{Result}
+        I -->|code| J[Label registry]
+        J --> K[Blockchain + copy checks]
+        I -->|000000000000| N[Not genuine]
+        I -->|error| R[Retake photo]
+        K --> M[Genuine / Suspicious]
+    end
+```
+
+---
+
+## 4. Payload (code layer) — `watermark/codec.py`
+
+| Step | Bits | Purpose |
+|---|---|---|
+| 12-digit code → integer | 40 | `10¹² < 2⁴⁰` |
+| + CRC-16/CCITT | 56 | detects random or wrong decodes |
+| + Reed-Solomon (8 parity bytes) | **120** | corrects 4 byte errors or 8 erasures |
+| XOR with keyed pseudo-random bits | 120 | whitening; no valid code without the secret |
+
+* The **all-zero code is reserved** for "no hidden code".
+* Issued codes carry a **Luhn check digit**; codes starting with `99` are reserved for printer-calibration labels.
+* The secret key (`LABEL_SECRET`) seeds the scrambling, the cell layout and the chips. Without it, nobody can produce a valid label.
+
+---
+
+## 5. Encoder & decoder
+
+### 5.1 Cell layout
+
+The 512 × 512 label is split into **32 × 32 = 1024 cells of 16 px** (1.35 mm when printed). Each of the 120 coded bits is assigned to ~8.5 cells by a keyed permutation, spread over the whole label so that local damage (glare, a scratch) only weakens a bit instead of destroying it. Every cell also gets a keyed ±1 **chip**.
+
+### 5.2 Embedding — `watermark/embed.py`
+
+For cell *c* carrying bit *b*:
+
+```
+s_c(x, y) = (2b − 1) · chip_c · w(x) · w(y),      w(t) = sin²(π (t + ½) / 16)
+Cb'(x, y) = Cb(x, y) + α · M(x, y) · s(x, y)       Y and Cr unchanged
+```
+
+* **Cb (blue-yellow)** is the colour direction the eye is least sensitive to at this scale, and luminance stays unchanged.
+* The raised-cosine bump `w` makes each cell smooth, with no hard edges to see.
+* `M` is a **perceptual mask**: 0.55–1.6 × based on local luminance texture, reduced near very dark or bright pixels where chroma clips.
+* `α` = **strength** (default 5.0 Cb levels; calibrated per printer).
+
+### 5.3 Localisation — `watermark/locate.py`
+
+1. SIFT keypoints (≤ 8000) in the photo, computed once.
+2. Matched against each active logo design's keypoints (Lowe ratio 0.78).
+3. Homography with **USAC-MAGSAC/RANSAC**; ≥ 18 inliers required. The design with the most inliers wins, so several logos can coexist.
+4. Warp to 1024², area-downsample to 512² (anti-aliasing).
+5. **ECC** (`findTransformECC`, homography model) refines alignment to sub-pixel accuracy, which matters because the cells are only 16 px wide.
+
+### 5.4 Informed decoding — `watermark/decode.py`
+
+The original logo is known, so the decoder subtracts it:
+
+1. **Colour calibration:** a 17-term regression (Y, Cb, Cr, squares, cross terms, x/y lighting terms) from the *blurred reference* to the photo's Cb. The reference blur is searched over σ ∈ {0, 0.8, 1.4, 2.0, 2.8} to match the print/camera blur.
+2. **Residual** = photo Cb − predicted Cb, high-passed (σ = 24) to remove uneven lighting.
+3. **Edge weighting** `exp(−(∇/40)²)`: tiny misalignments at strong edges would otherwise create false signal.
+4. **Cell scores** = weighted correlation of the residual with the bump, searched over ±2 px shifts.
+5. **Per-bit statistics:** chip-corrected cell scores → mean and *t*-statistic per bit.
+6. **Reed-Solomon decoding with erasures**: the weakest bytes (smallest |t|) are tried as erasures, and the CRC must match.
+
+### 5.5 Multi-photo fusion
+
+With 2–3 photos of the same label, each photo's normalised cell scores are summed, weighted by `max(presence − 0.8, 0.05)`, so good photos count more. If the fused decode fails, the best single photo is tried.
+
+### 5.6 The three required outcomes
+
+| Condition | Output |
+|---|---|
+| RS + CRC succeed | `status=ok`, the 12-digit code |
+| Logo found, photo usable, **presence** (mean \|t\|) < 1.55 | `status=not_encoded`, **`000000000000`** |
+| Anything else | `status=error` + error code |
+
+Presence is ≈ 0.85–1.1 for images without a hidden code and typically 5–9 for good photos of encoded labels.
+
+| Error code | Meaning |
+|---|---|
+| `IMAGE_TOO_SMALL` | image < 200 px |
+| `LOGO_NOT_FOUND` | no logo design could be located |
+| `TOO_SMALL` | label < 300 px in the photo |
+| `TOO_BLURRY` | Laplacian variance < 25 |
+| `TOO_DARK` / `OVEREXPOSED` | mean brightness < 45 / > 238 |
+| `UNREADABLE` | signal present but RS/CRC failed |
+
+---
+
+## 6. Verification logic — `labels/services.py`
+
+```mermaid
+flowchart TD
+    D[Decoder] -->|error| U[Unreadable → retake tips]
+    D -->|000000000000| NG[Not genuine]
+    D -->|99… code| CAL[Calibration test label]
+    D -->|code| REG{Issued label?}
+    REG -->|no| UNK[Unknown code]
+    REG -->|revoked| SUS[Suspicious]
+    REG -->|active| CHK{Blockchain anchor valid<br/>& no copy signals?}
+    CHK -->|yes| GEN[Genuine ✓]
+    CHK -->|no| SUS
+```
+
+**Copy detection:** ≥ 20 scans in 24 h, or scans from ≥ 8 networks in 7 days, mark a label as *suspicious*. **Blockchain:** `sha256("tracecraft-label|code|product")` is anchored when the label is issued (local ledger block or Ethereum transaction) and re-checked on every scan.
+
+---
+
+## 7. Logo designs — `labels/design/`
+
+* **Built-in emblem** (`build_logo.py`): mid-tone colours, grain texture and many crisp details. Suitability 100/100.
+* **Any uploaded logo** (*Admin → Security labels → Logo designs*): transparency flattened onto a paper tone, aspect ratio kept, fitted to 512 px. Each upload is scored:
+
+| Score part | Measure | Why |
+|---|---|---|
+| Findability (40%) | SIFT keypoints / 400 | the decoder must find the logo |
+| Capacity (40%) | share of pixels with 22 < Y < 238 | chroma can't change in pure white/black |
+| Texture (20%) | mean perceptual mask | flat colour shows the pattern sooner |
+
+A **self-test** encodes a code, simulates 3 print + phone photos and checks that they decode and that the original returns zeros.
+
+---
+
+## 8. Printer calibration
+
+Every printer and phone combination is different. *Admin → Printer calibration* produces an A4 sheet with the same logo at strengths **3–9** plus an **unencoded control**. After printing and photographing each label (3+ photos each) in the *Decoder lab*, the page recommends the **lowest strength with ≥ 90% success**. That is the most invisible setting that still works reliably, and one click applies it.
+
+---
+
+## 9. Evaluation
+
+Simulation channel (`watermark/simulate.py`):
+
+* **Printer:** tone curve, ink cross-talk, saturation loss, dot gain, paper grain.
+* **Camera:** distance, rotation ±35°, perspective tilt, lighting gradient and exposure, white balance, defocus/motion blur, sensor noise, JPEG 65–92.
+
+Results (strength 5, 5 samples per point, 205 decodes) — full tables in [`docs/evaluation/evaluation.md`](evaluation/evaluation.md):
+
+| Metric | Result |
+|---|---|
+| Encoded labels → correct code | **100%** |
+| Unencoded logo → all-zero code | **100%** |
+| Not a label → error status | **100%** |
+| Wrong codes returned | **0** |
+| PSNR / SSIM / ΔE mean | 41.1 dB / 0.993 / 1.5 |
+| Mean decode time | ≈ 1.2 s per photo (CPU) |
+
+| Factor | Works reliably up to |
+|---|---|
+| Camera blur | σ = 3.5 px (all tested) |
+| Perspective tilt | 12% of label size (80% at 16–20%) |
+| Label size in photo | ≥ 350 px (40% at 250 px) |
+| JPEG quality | ≥ 45 (80% at 30) |
+| Exposure | 0.4 × – 1.2 × |
+
+Reproduce: `python manage.py label_evaluate --samples 5` (≈ 8 min) or *Admin → Evaluation*.
+
+---
+
+## 10. Limitations & future work
+
+* **Perfect copies:** a high-quality colour photocopy also copies the hidden code. This is mitigated by scan monitoring, revocation and the ownership record; a fragile second layer (copy-detection pattern) would be the next step.
+* **Simulation vs reality:** real printers and phones should be measured with the calibration sheet and the Decoder lab.
+* **Live camera guidance** (a framing overlay, auto-capture) needs HTTPS on phones and is left as future work.
+* **Learning-based codecs** (StegaStamp-style) could raise robustness further but need GPU training.
+
+---
+
+## 11. Reproducing
+
+```bash
+python manage.py label_codec encode 123456789012 label.png       # encode
+python manage.py label_codec decode photo.jpg                    # decode any photo
+python manage.py label_codec benchmark --n 40                    # quick robustness check
+python manage.py label_evaluate --samples 5                      # full evaluation → docs/evaluation/
+python manage.py test labels                                     # 26 automated tests
+```

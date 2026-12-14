@@ -1,23 +1,32 @@
 {% extends "panel/base.html" %}
+{% load market %}
 {% block panel_title %}Security labels{% endblock %}
 {% block panel %}
-<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-    <div><h1 class="text-3xl font-semibold text-gray-900">Security labels</h1><p class="text-sm text-gray-500">Invisible-code labels and every verification scan.</p></div>
-    <a href="{% url 'labels:lab' %}" class="btn-dark text-sm"><i class="fas fa-flask"></i> Decoder lab</a>
+{% include "labels/_admin_tabs.html" with heading="Overview" subheading="Every issued label and every verification scan, with copy-detection alerts." %}
+<div class="grid grid-cols-2 xl:grid-cols-6 gap-4 mb-6">
+    <div class="card p-5"><p class="text-xs text-gray-500">Active labels</p><p class="font-display text-3xl font-semibold mt-1">{{ label_count }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Total scans</p><p class="font-display text-3xl font-semibold mt-1">{{ total_scans }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Genuine</p><p class="font-display text-3xl font-semibold mt-1 text-emerald-600">{{ summary.genuine|default:0 }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Suspicious</p><p class="font-display text-3xl font-semibold mt-1 text-amber-600">{{ summary.suspicious|default:0 }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Not genuine</p><p class="font-display text-3xl font-semibold mt-1 text-red-600">{{ summary.bad }}</p></div>
+    <div class="card p-5"><p class="text-xs text-gray-500">Unreadable</p><p class="font-display text-3xl font-semibold mt-1 text-gray-600">{{ summary.unreadable|default:0 }}</p></div>
 </div>
-<div class="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
-    <div class="card p-5"><p class="text-sm text-gray-500">Total scans</p><p class="text-2xl font-bold mt-1">{{ total_scans }}</p></div>
-    <div class="card p-5"><p class="text-sm text-gray-500">Genuine</p><p class="text-2xl font-bold mt-1 text-emerald-600">{{ summary.genuine|default:0 }}</p></div>
-    <div class="card p-5"><p class="text-sm text-gray-500">Suspicious</p><p class="text-2xl font-bold mt-1 text-amber-600">{{ summary.suspicious|default:0 }}</p></div>
-    <div class="card p-5"><p class="text-sm text-gray-500">Not genuine / unknown</p><p class="text-2xl font-bold mt-1 text-red-600">{{ summary.bad }}</p></div>
-    <div class="card p-5"><p class="text-sm text-gray-500">Unreadable</p><p class="text-2xl font-bold mt-1 text-gray-600">{{ summary.unreadable|default:0 }}</p></div>
+<div class="grid xl:grid-cols-3 gap-6 mb-8">
+    <div class="xl:col-span-2 card p-6 {% if suspicious %}border-amber-200{% endif %}">
+        <p class="font-semibold text-gray-900 mb-3"><i class="fas fa-triangle-exclamation text-amber-500 mr-1"></i> Suspicious & unknown scans</p>
+        <ul class="text-sm space-y-2">
+            {% for s in suspicious %}<li class="flex flex-wrap gap-x-3"><a href="{{ s.get_absolute_url }}" class="font-medium text-gray-900 hover:text-indigo-600">{{ s.created_at|date:"M j H:i" }} · {{ s.label.product.name|default:s.decoded_code }}</a><span class="text-gray-500">{{ s.reasons|first }}</span></li>
+            {% empty %}<li class="text-gray-500">No alerts — all good.</li>{% endfor %}
+        </ul>
+    </div>
+    <div class="card p-6">
+        <p class="font-semibold text-gray-900 mb-3"><i class="fas fa-camera-rotate text-gray-400 mr-1"></i> Unreadable photo reasons</p>
+        <ul class="text-sm space-y-2">
+            {% for code, count in errors.items %}<li class="flex justify-between"><span class="mono text-xs bg-gray-100 rounded px-2 py-0.5">{{ code }}</span><span class="font-semibold">{{ count }}</span></li>
+            {% empty %}<li class="text-gray-500">None yet.</li>{% endfor %}
+        </ul>
+    </div>
 </div>
-{% if suspicious %}
-<div class="card p-5 mb-6 border-amber-200 bg-amber-50">
-    <p class="font-semibold text-amber-800 mb-2"><i class="fas fa-triangle-exclamation mr-1"></i> Recent suspicious scans</p>
-    <ul class="text-sm space-y-1">{% for s in suspicious %}<li><a href="{{ s.get_absolute_url }}" class="text-amber-900 hover:underline">{{ s.created_at|date:"M j H:i" }} · {{ s.get_result_display }} · {{ s.label.product.name|default:s.decoded_code }}</a> — {{ s.reasons|first }}</li>{% endfor %}</ul>
-</div>
-{% endif %}
 <form method="get" class="flex flex-wrap gap-2 mb-4">
     <input name="q" value="{{ request.GET.q }}" placeholder="Code, item code or name" class="input py-2 w-72">
     <select name="status" class="input py-2 w-40"><option value="">All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if request.GET.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
@@ -25,31 +34,32 @@
 </form>
 <div class="card overflow-x-auto mb-8">
 <table class="min-w-full text-sm">
-    <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-4 py-3">Code</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Quality</th><th class="px-4 py-3">Chain</th><th class="px-4 py-3">Scans</th><th></th></tr></thead>
+    <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-4 py-3">Code</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Design</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Quality</th><th class="px-4 py-3">Chain</th><th class="px-4 py-3">Scans</th><th></th></tr></thead>
     <tbody class="divide-y divide-gray-100">
     {% for lb in page_obj %}
-    <tr>
+    <tr class="hover:bg-gray-50/60">
         <td class="px-4 py-3 mono">{{ lb.formatted_code }}</td>
         <td class="px-4 py-3"><a href="{{ lb.product.get_absolute_url }}" class="font-medium hover:text-indigo-600">{{ lb.product.name }}</a><p class="text-xs text-gray-500 mono">{{ lb.product.unique_code }}</p></td>
+        <td class="px-4 py-3 text-xs text-gray-600">{{ lb.design.name|truncatechars:22 }}</td>
         <td class="px-4 py-3"><span class="badge {% if lb.status == 'revoked' %}bg-red-100 text-red-700{% elif lb.status == 'printed' %}bg-emerald-100 text-emerald-700{% else %}bg-indigo-50 text-indigo-700{% endif %}">{{ lb.get_status_display }}</span></td>
-        <td class="px-4 py-3 text-xs text-gray-600">{{ lb.quality.psnr }} dB · SSIM {{ lb.quality.ssim }}</td>
+        <td class="px-4 py-3 text-xs text-gray-600">{{ lb.quality.psnr }} dB · {{ lb.strength|floatformat:"-1" }}</td>
         <td class="px-4 py-3 text-xs">{% if lb.anchor_tx %}<i class="fas fa-check text-emerald-500"></i> {{ lb.anchor_network }}{% else %}<span class="text-amber-600">not anchored</span>{% endif %}</td>
         <td class="px-4 py-3">{{ lb.scan_count }}</td>
         <td class="px-4 py-3 text-right"><a href="{{ lb.get_absolute_url }}" class="text-indigo-600 hover:underline">Open</a></td>
     </tr>
-    {% empty %}<tr><td colspan="7" class="p-10 text-center text-gray-500">No labels issued yet.</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="8" class="p-10 text-center text-gray-500">No labels issued yet.</td></tr>{% endfor %}
     </tbody>
 </table>
 </div>
-{% load market %}{% paginate page_obj %}
+{% paginate page_obj %}
 <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3">Latest scans</h2>
 <div class="card overflow-x-auto">
 <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
 {% for s in recent_scans %}
 <tr><td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ s.created_at|date:"M j H:i" }}</td>
-    <td class="px-4 py-3"><span class="badge {% if s.result == 'genuine' %}bg-emerald-100 text-emerald-700{% elif s.result == 'suspicious' %}bg-amber-100 text-amber-700{% elif s.result == 'unreadable' %}bg-gray-100 text-gray-600{% else %}bg-red-100 text-red-700{% endif %}">{{ s.get_result_display }}</span></td>
-    <td class="px-4 py-3 mono text-xs">{{ s.decoded_code|default:"—" }}</td><td class="px-4 py-3">{{ s.label.product.name|default:"" }}</td>
-    <td class="px-4 py-3 text-xs text-gray-500">presence {{ s.presence|floatformat:2 }} · {{ s.elapsed_ms }} ms</td>
+    <td class="px-4 py-3"><span class="badge {% if s.result == 'genuine' %}bg-emerald-100 text-emerald-700{% elif s.result == 'suspicious' %}bg-amber-100 text-amber-700{% elif s.result == 'unreadable' %}bg-gray-100 text-gray-600{% elif s.result == 'calibration' %}bg-sky-100 text-sky-700{% else %}bg-red-100 text-red-700{% endif %}">{{ s.get_result_display }}</span></td>
+    <td class="px-4 py-3 mono text-xs">{{ s.decoded_code|default:s.error_code|default:"—" }}</td><td class="px-4 py-3">{{ s.label.product.name|default:"" }}</td>
+    <td class="px-4 py-3 text-xs text-gray-500">{{ s.photo_count }} photo{{ s.photo_count|pluralize }} · signal {{ s.presence|floatformat:1 }} · {{ s.elapsed_ms }} ms</td>
     <td class="px-4 py-3 text-right"><a href="{{ s.get_absolute_url }}" class="text-indigo-600 hover:underline">View</a></td></tr>
 {% empty %}<tr><td class="p-8 text-center text-gray-500">No scans yet.</td></tr>{% endfor %}
 </tbody></table>

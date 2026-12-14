@@ -16,7 +16,16 @@ from django.utils import timezone
 from PIL import Image, ImageOps
 
 from blockchain import services as chain
-from labels.models import LabelDesign, ScanRecord, SecurityLabel, luhn_valid
+from labels.design import analyze as design_analyze
+from labels.models import (
+    CALIBRATION_STRENGTHS,
+    LabelDesign,
+    ScanRecord,
+    SecurityLabel,
+    calibration_code,
+    calibration_strength,
+    luhn_valid,
+)
 from labels.watermark import decode as wm_decode
 from labels.watermark import embed as wm_embed
 from labels.watermark import metrics as wm_metrics
@@ -24,6 +33,7 @@ from marketplace.activity import client_ip, log_activity
 
 logger = logging.getLogger(__name__)
 MASTER_LOGO = Path(__file__).resolve().parent / 'assets' / 'logo_master.png'
+MAX_PHOTOS = 3
 
 # Copy-detection heuristics: a genuine label is scanned now and then by a few
 # people. A photocopied label shows up as many scans from many places.
@@ -51,17 +61,68 @@ def png_bytes(rgb, dpi=300):
     return buf.getvalue()
 
 
+def _jpeg(rgb, max_side=1600):
+    img = Image.fromarray(rgb)
+    img.thumbnail((max_side, max_side), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format='JPEG', quality=88)
+    return buf.getvalue()
+
+
+# --- logo designs -----------------------------------------------------------
+_DESIGN_CACHE = {}
+
+
 def ensure_default_design():
     design = LabelDesign.default()
     if design is None:
-        design = LabelDesign(name='TraceCraft security emblem', is_default=True, strength=5.0)
+        rgb = load_rgb(MASTER_LOGO)
+        design = LabelDesign(
+            name='TraceCraft security emblem', is_default=True, strength=5.0, analysis=design_analyze.analyse(rgb)
+        )
         design.image.save('tracecraft_emblem.png', ContentFile(MASTER_LOGO.read_bytes()), save=True)
+        try:  # one-time simulated print + photo test, shown on the design page
+            design.self_test = design_analyze.self_test(rgb, secret_key(), design.strength)
+            design.save(update_fields=['self_test'])
+        except Exception as exc:  # pragma: no cover
+            logger.warning('Default design self-test failed: %s', exc)
     return design
 
 
 def design_rgb(design):
-    with design.image.open('rb') as fh:
-        return wm_embed.prepare_logo(load_rgb(fh))
+    key = (design.pk, design.image.name)
+    if key not in _DESIGN_CACHE:
+        with design.image.open('rb') as fh:
+            _DESIGN_CACHE[key] = wm_embed.prepare_logo(load_rgb(fh))
+    return _DESIGN_CACHE[key]
+
+
+def design_references():
+    """{design_id: rgb} for every active design (the decoder picks the matching one)."""
+    ensure_default_design()
+    return {d.pk: design_rgb(d) for d in LabelDesign.objects.filter(is_active=True)}
+
+
+def create_design(name, uploaded_file, strength=5.0, run_self_test=True):
+    """Prepare an uploaded logo (any size/aspect/transparency) as a 512x512 reference and assess it."""
+    uploaded_file.seek(0)
+    source = Image.open(uploaded_file)
+    rgb = design_analyze.prepare_logo_image(source)
+    design = LabelDesign(name=name[:100], strength=strength, analysis=design_analyze.analyse(rgb))
+    uploaded_file.seek(0)
+    design.source_image.save(uploaded_file.name, uploaded_file, save=False)
+    design.image.save(f'design_{int(time.time())}.png', ContentFile(png_bytes(rgb)), save=False)
+    if run_self_test:
+        design.self_test = design_analyze.self_test(rgb, secret_key(), strength)
+    design.save()
+    return design
+
+
+def rerun_self_test(design):
+    design.analysis = design_analyze.analyse(design_rgb(design))
+    design.self_test = design_analyze.self_test(design_rgb(design), secret_key(), design.strength)
+    design.save(update_fields=['analysis', 'self_test'])
+    return design
 
 
 def label_hash(code, product_code):
@@ -125,13 +186,64 @@ def mark_printed(label):
         label.save(update_fields=['status', 'printed_at'])
 
 
+# --- printer calibration ------------------------------------------------------
+def calibration_labels(design):
+    """[(strength, code, encoded_rgb)] plus the unencoded control (strength None)."""
+    original = design_rgb(design)
+    items = [(s, calibration_code(s), wm_embed.encode(original, calibration_code(s), secret_key(), s))
+             for s in CALIBRATION_STRENGTHS]  # fmt: skip
+    items.append((None, '0' * 12, original))
+    return items
+
+
+def calibration_report(design):
+    """Success rate per strength from lab scans of the calibration sheet."""
+    rows = []
+    scans = ScanRecord.objects.filter(source='lab', design=design)
+    for s in CALIBRATION_STRENGTHS:
+        code = calibration_code(s)
+        tests = scans.filter(expected_code=code)
+        total = tests.count()
+        ok = tests.filter(decoded_code=code).count()
+        rows.append(
+            {'strength': s, 'code': code, 'total': total, 'ok': ok, 'rate': round(100 * ok / total) if total else None}
+        )
+    control = scans.filter(expected_code='0' * 12)
+    ctrl_total = control.count()
+    ctrl_ok = control.filter(decoded_code='0' * 12).count()
+    recommended = next((r['strength'] for r in rows if r['total'] >= 3 and r['ok'] / r['total'] >= 0.9), None)
+    return {
+        'rows': rows,
+        'control': {
+            'total': ctrl_total,
+            'ok': ctrl_ok,
+            'rate': round(100 * ctrl_ok / ctrl_total) if ctrl_total else None,
+        },
+        'recommended': recommended,
+    }
+
+
+def apply_strength(design, strength):
+    design.strength = float(strength)
+    design.save(update_fields=['strength'])
+    return design
+
+
 # --- decoding & verification --------------------------------------------------
-def decode_photo(rgb, design=None):
-    design = design or ensure_default_design()
+def decode_photos(rgbs):
     started = time.monotonic()
-    result = wm_decode.decode_image(rgb, design_rgb(design), secret_key())
+    result = wm_decode.decode_images(list(rgbs)[:MAX_PHOTOS], design_references(), secret_key())
     result.details['elapsed_ms'] = int((time.monotonic() - started) * 1000)
     return result
+
+
+def decode_photo(rgb, design=None):
+    if design is not None:
+        started = time.monotonic()
+        result = wm_decode.decode_images([rgb], {design.pk: design_rgb(design)}, secret_key())
+        result.details['elapsed_ms'] = int((time.monotonic() - started) * 1000)
+        return result
+    return decode_photos([rgb])
 
 
 def _copy_signals(label, ip):
@@ -152,21 +264,29 @@ def _copy_signals(label, ip):
     return reasons
 
 
-def verify_upload(uploaded_file, request=None, source='web', expected_code=''):
-    """Decode a phone photo and decide authenticity. Always returns a saved ScanRecord."""
-    uploaded_file.seek(0)
-    rgb = load_rgb(uploaded_file)
-    uploaded_file.seek(0)
-    result = decode_photo(rgb)
+def verify_upload(uploaded_files, request=None, source='web', expected_code=''):
+    """Decode 1-3 phone photos of one label and decide authenticity. Always returns a saved ScanRecord."""
+    if not isinstance(uploaded_files, (list, tuple)):
+        uploaded_files = [uploaded_files]
+    rgbs = []
+    for f in uploaded_files[:MAX_PHOTOS]:
+        f.seek(0)
+        rgbs.append(load_rgb(f))
+        f.seek(0)
+    result = decode_photos(rgbs)
     ip = client_ip(request) if request else None
+    design = LabelDesign.objects.filter(pk=result.design_id).first() if result.design_id else None
     scan = ScanRecord(
         decoder_status=result.status,
+        error_code=result.error_code,
         decoded_code=result.code or '',
         message=result.message,
         presence=round(result.presence, 3),
         confidence=round(result.confidence, 3),
         details=result.details,
         elapsed_ms=result.details.get('elapsed_ms', 0),
+        photo_count=len(rgbs),
+        design=design,
         source=source,
         expected_code=expected_code,
         ip_address=ip,
@@ -180,8 +300,14 @@ def verify_upload(uploaded_file, request=None, source='web', expected_code=''):
     elif result.status == 'not_encoded':
         scan.result = ScanRecord.RESULT_NOT_GENUINE
         reasons.append(
-            'The TraceCraft emblem was recognised, but it does not carry a hidden security code. '
+            'The label design was recognised, but it does not carry a hidden security code. '
             'Genuine labels always do.'
+        )
+    elif calibration_strength(result.code) is not None:
+        scan.result = ScanRecord.RESULT_CALIBRATION
+        reasons.append(
+            f'This is a printer-calibration test label (strength {calibration_strength(result.code):.0f}), '
+            'not a product label.'
         )
     else:
         label = (
@@ -215,20 +341,12 @@ def verify_upload(uploaded_file, request=None, source='web', expected_code=''):
                 label.last_scanned_at = timezone.now()
                 label.save(update_fields=['scan_count', 'last_scanned_at'])
     scan.reasons = reasons
-    scan.image.save(f'scan_{timezone.now():%H%M%S}.jpg', ContentFile(_jpeg(rgb)), save=False)
+    scan.image.save(f'scan_{timezone.now():%H%M%S}.jpg', ContentFile(_jpeg(rgbs[0])), save=False)
     scan.save()
     log_activity(
         'label_scan',
         request,
         product=scan.label.product if scan.label else None,
-        data={'result': scan.result, 'decoder': result.status, 'scan': str(scan.pk)},
+        data={'result': scan.result, 'decoder': result.status, 'error': result.error_code, 'scan': str(scan.pk)},
     )
     return scan
-
-
-def _jpeg(rgb, max_side=1600):
-    img = Image.fromarray(rgb)
-    img.thumbnail((max_side, max_side), Image.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, format='JPEG', quality=88)
-    return buf.getvalue()

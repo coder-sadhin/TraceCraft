@@ -1,0 +1,37 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}Logo designs{% endblock %}
+{% block panel %}
+{% include "labels/_admin_tabs.html" with heading="Logo designs" subheading="Any logo can carry the hidden code. Upload one and the system prepares it (512 px = 4.33 cm at 300 DPI), scores its suitability and runs a simulated print-and-photo self-test." %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <form method="post" enctype="multipart/form-data" class="card p-6 space-y-4 h-fit" x-data="{ preview: '', busy: false }" @submit="busy = true">
+        {% csrf_token %}
+        <h2 class="font-sans font-semibold text-gray-900"><i class="fas fa-upload text-indigo-600 mr-2"></i>Upload a logo</h2>
+        <label class="block relative aspect-square rounded-2xl border-2 border-dashed border-gray-300 hover:border-indigo-400 cursor-pointer overflow-hidden bg-gray-50 transition">
+            <template x-if="!preview"><span class="absolute inset-0 flex flex-col items-center justify-center text-center text-gray-500 p-4"><i class="fas fa-image text-3xl text-gray-300"></i><span class="text-sm mt-2">PNG, JPG or WEBP · any size<br>transparent backgrounds OK</span></span></template>
+            <img x-show="preview" :src="preview" class="absolute inset-0 w-full h-full object-contain" alt="">
+            <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required class="hidden" @change="const f=$event.target.files[0]; if(f) preview=URL.createObjectURL(f)">
+        </label>
+        <div><label class="form-label">Name</label><input name="name" class="input" placeholder="e.g. Studio Hana stamp" required></div>
+        <div><label class="form-label">Strength</label><input name="strength" type="number" step="0.5" min="1" max="15" value="5" class="input"><p class="text-xs text-gray-500 mt-1">5 is a good start. Fine-tune later with printer calibration.</p></div>
+        <button class="btn-primary w-full" :disabled="busy"><span x-show="!busy"><i class="fas fa-wand-magic-sparkles"></i> Prepare & test</span><span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Testing (~15 s)…</span></button>
+    </form>
+    <div class="xl:col-span-2 grid sm:grid-cols-2 gap-5 content-start">
+        {% for d in designs %}
+        <a href="{% url 'labels:design_detail' d.pk %}" class="card overflow-hidden hover-lift {% if not d.is_active %}opacity-60{% endif %}">
+            <div class="aspect-[4/3] bg-gray-100 relative">
+                <img src="{% url 'labels:design_original' d.pk %}" alt="{{ d.name }}" class="w-full h-full object-contain p-4">
+                <div class="absolute top-3 left-3 flex gap-1.5">
+                    {% if d.is_default %}<span class="badge bg-gray-900 text-white"><i class="fas fa-star mr-1"></i>Default</span>{% endif %}
+                    {% if not d.is_active %}<span class="badge bg-gray-200 text-gray-600">Inactive</span>{% endif %}
+                </div>
+                {% if d.analysis.score %}<span class="absolute top-3 right-3 badge {% if d.verdict == 'excellent' %}bg-emerald-100 text-emerald-700{% elif d.verdict == 'good' %}bg-amber-100 text-amber-700{% else %}bg-red-100 text-red-700{% endif %}">{{ d.analysis.score }}/100 · {{ d.verdict|title }}</span>{% endif %}
+            </div>
+            <div class="p-4 flex items-center justify-between">
+                <div><p class="font-semibold text-gray-900">{{ d.name }}</p><p class="text-xs text-gray-500">strength {{ d.strength|floatformat:"-1" }} · {{ d.label_total }} label{{ d.label_total|pluralize }}</p></div>
+                <i class="fas fa-arrow-right text-gray-300"></i>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

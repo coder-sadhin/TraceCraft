@@ -1,12 +1,14 @@
 from django.urls import path
 
-from labels import views
+from labels import admin_views, views
 
 app_name = 'labels'
 
 urlpatterns = [
+    # public verification
     path('verify/', views.verify, name='verify'),
     path('verify/result/<uuid:scan_id>/', views.verify_result, name='verify_result'),
+    # label studio (sellers)
     path('labels/', views.studio, name='studio'),
     path('labels/issue/<str:product_code>/', views.issue, name='issue'),
     path('labels/<int:pk>/', views.detail, name='detail'),
@@ -14,9 +16,23 @@ urlpatterns = [
     path('labels/<int:pk>/sheet.pdf', views.download_sheet, name='download_sheet'),
     path('labels/<int:pk>/revoke/', views.revoke, name='revoke'),
     path('labels/<int:pk>/anchor/', views.anchor, name='anchor'),
-    path('admin/labels/', views.admin_labels, name='admin_labels'),
-    path('admin/labels/lab/', views.lab, name='lab'),
-    path('admin/labels/lab/<str:kind>.png', views.lab_image, name='lab_image'),
+    path('labels/design/<int:pk>/original.png', views.design_original, name='design_original'),
+    # admin tools
+    path('admin/labels/', admin_views.admin_labels, name='admin_labels'),
+    path('admin/labels/designs/', admin_views.designs, name='designs'),
+    path('admin/labels/designs/<int:pk>/', admin_views.design_detail, name='design_detail'),
+    path('admin/labels/designs/<int:pk>/sample.png', admin_views.design_sample, name='design_sample'),
+    path('admin/labels/designs/<int:pk>/action/', admin_views.design_action, name='design_action'),
+    path('admin/labels/calibration/', admin_views.calibration, name='calibration'),
+    path('admin/labels/calibration/sheet.pdf', admin_views.calibration_sheet, name='calibration_sheet'),
+    path('admin/labels/calibration/apply/', admin_views.calibration_apply, name='calibration_apply'),
+    path('admin/labels/lab/', admin_views.lab, name='lab'),
+    path('admin/labels/lab/<str:kind>.png', admin_views.lab_image, name='lab_image'),
+    path('admin/labels/evaluation/', admin_views.evaluation_page, name='evaluation'),
+    path('admin/labels/evaluation/start/', admin_views.evaluation_start, name='evaluation_start'),
+    path('admin/labels/evaluation/<int:pk>/status/', admin_views.evaluation_status, name='evaluation_status'),
+    path('admin/labels/evaluation/<int:pk>/results.csv', admin_views.evaluation_csv, name='evaluation_csv'),
+    # JSON API
     path('api/labels/decode/', views.api_decode, name='api_decode'),
     path('api/labels/verify/', views.api_verify, name='api_verify'),
 ]

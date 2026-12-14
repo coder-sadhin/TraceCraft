@@ -1,405 +1,433 @@
+<div align="center">
+
+<img src="static/logo/tracecraft-mark@2x.png" alt="TraceCraft emblem" width="132" />
+
 # TraceCraft
 
-A traceable marketplace for **handmade ceramics**, built with Django. Every piece gets a unique
-code, a QR certificate and a **blockchain record** of every owner. Potters earn a royalty
-each time their work is resold.
+### Handmade ceramics with a story you can *prove*
 
-This is the Django port of the Flask project *traceable-marketplace*, built on this
-repository's Django boilerplate (custom auth, Jazzmin admin, Tailwind compiled locally).
+**Cross-border handicraft traceability · Blockchain provenance · Invisible anti-counterfeit labels**
 
-[![python-version](https://img.shields.io/badge/Python-3.12-blue)](https://www.python.org/)
-[![django-version](https://img.shields.io/badge/Django-5.2-green)](https://www.djangoproject.com/)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/Django-5.2-092E20?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![Tailwind](https://img.shields.io/badge/Tailwind-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
+[![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-## Quick start (demo data)
+![Tests](https://img.shields.io/badge/tests-45%20passing-2ea44f?style=flat-square)
+![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
+![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
+![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
+![PSNR](https://img.shields.io/badge/PSNR-41%20dB-20706a?style=flat-square)
+
+<br/>
+
+<img src="docs/screenshots/home.jpg" alt="TraceCraft home page" width="92%" />
+
+<br/><br/>
+
+[**Quick start**](#-quick-start) ·
+[**Features**](#-features) ·
+[**Invisible labels**](#-invisible-anti-counterfeit-labels) ·
+[**Blockchain**](#-blockchain) ·
+[**Evaluation**](#-evaluation-results) ·
+[**API**](#-rest-api) ·
+[**Docs**](docs/anti-counterfeit-label.md)
+
+</div>
+
+---
+
+## 📖 About
+
+**TraceCraft** is a marketplace for handmade ceramics (tea bowls, moon jars, vases, tiles) where every
+piece is protected by **two locks**:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔗 Lock 1 — Blockchain record
+Each approved piece is **minted as a token** owned by its potter. Every sale is written on-chain
+as an **ownership transfer**, potters automatically earn a **royalty on resales**, and anyone can
+open the public **provenance certificate** by scanning the QR code.
+
+</td>
+<td width="50%" valign="top">
+
+### 🛡️ Lock 2 — Invisible security label
+Each item gets a 4.3 cm printed emblem with a **12-digit code hidden invisibly in its colours**.
+It is not a QR code: nothing visible is added. A **phone photo** is enough for the backend to
+recover the code and confirm that the physical piece matches its record.
+
+</td>
+</tr>
+</table>
+
+> This project continues last semester's cross-border handicraft traceability system (originally
+> written in Flask) and adds an **invisible image-encoding anti-counterfeit label**: image encoding,
+> invisible embedding, print output, phone photography, decoding and authenticity verification.
+
+---
+
+## ⚡ Quick start
 
 ```bash
-npm run setup                       # venv, packages, Tailwind, migrations
-python manage.py seed_data --yes    # fresh ceramic demo data (deletes existing data!)
-npm run dev                         # http://127.0.0.1:8000/
+# 1 · install everything (venv, Python packages, Tailwind, migrations)
+npm run setup
+
+# 2 · fresh demo data: potters, ceramics, sales, royalties, blockchain, security labels
+python manage.py seed_data --yes
+
+# 3 · run (Django + Tailwind watcher)
+npm run dev                     # → http://127.0.0.1:8000/
 ```
 
-| Account | Login | Password |
+<details>
+<summary><b>🔑 Demo accounts</b> (click to expand)</summary>
+
+| Role | Email | Password |
 | --- | --- | --- |
-| Admin | `admin@tracecraft.local` | `admin123` |
-| Potters | `mei@`, `kenji@`, `hana@`, `omar@`, `sofia@example.com` | `password123` |
-| Collectors | `aiko@`, `liam@`, `noah@example.com` | `password123` |
+| 👑 Admin | `admin@tracecraft.local` | `admin123` |
+| 🏺 Potters | `mei@` · `kenji@` · `hana@` · `omar@` · `sofia@example.com` | `password123` |
+| 🛍️ Collectors | `aiko@` · `liam@` · `noah@example.com` | `password123` |
 
-The seed also issues invisible security labels for 16 pieces and records example scans.
-The seed creates 20 ceramic pieces (vases, tea bowls, moon jars, tiles…), 10 completed sales
-including 3 resales with royalties, open orders, reviews, messages, and puts everything on the
-blockchain. Most product images are generated illustrations (`marketplace/seed_art.py`); replace
-them with real photos from the product edit page.
+The seed creates **20 ceramic pieces**, **10 sales** (3 resales with royalties), open orders, reviews and
+messages, **16 security labels** and example scans, all recorded on the blockchain.
 
-In development, confirmation and password-reset emails are **printed in the terminal**
-(console email backend). Set `EMAIL_BACKEND` to use real SMTP.
+</details>
 
-## Features
+<details>
+<summary><b>📱 Testing from your phone</b></summary>
 
-- **Marketplace**: browse with search and filters (category, clay body, firing, price, origin, date),
-  sort by popularity, product gallery, wishlist, reviews (verified buyers only), public potter pages
-- **Selling**: list a piece with ceramic details (clay, glaze, firing, maker's mark). An admin
-  approves it, it gets a QR code, and it is minted on-chain. Owners can resell.
-- **Orders**: checkout → buyer pays the platform and uploads a receipt → seller (or admin) verifies →
-  ownership moves to the buyer and the transfer is written on-chain. Shipping tracking and
-  digital downloads are included.
-- **Money**: platform fee (default 3%), creator royalty on **resales only**, seller payouts
-  and royalty payouts managed by the admin, CSV exports
-- **Traceability**: public certificate at `/trace/<code>/` (the QR target) showing the full ownership
-  timeline with transaction hashes and a live verification badge
-- **Communication**: messages between users, notifications (badge refreshes every 20 s), announcements
-- **Admin panel** (`/admin/`): dashboard, approvals, users (roles, suspend, verify), products,
-  transfers, payouts, analytics, activity log, categories, announcements, settings, blockchain.
-  Django's database admin stays at `/management/`.
+1. Start the server on your network: `npm run dev -- 0.0.0.0:8000`
+2. Add your PC's LAN IP to `ALLOWED_HOSTS` in `TraceCraft/local_settings.py`
+3. On the phone (same Wi-Fi) open `http://<PC-IP>:8000/verify/` and take a photo of a printed label
 
-## Blockchain
+</details>
 
-One service layer (`blockchain/services.py`) with **two switchable backends**, controlled from
-**Admin → Blockchain** or the terminal:
+<details>
+<summary><b>🛠️ Manual setup (without npm setup)</b></summary>
+
+```bash
+python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+cp examples/local_settings.example TraceCraft/local_settings.py
+npm install && npm run build:css
+python manage.py migrate
+python manage.py create_admin admin admin@example.com 'StrongPass123'
+python manage.py runserver
+```
+
+</details>
+
+---
+
+## ✨ Features
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+#### 🛒 Marketplace
+- Shop with filters: category, **clay body**, **firing**, price, origin, date, *protected by*
+- Product gallery, reviews, wishlist
+- Potter pages & **Potters** directory
+- Messaging & notifications
+
+</td>
+<td width="33%" valign="top">
+
+#### 💳 Orders & money
+- Checkout → receipt upload → verification
+- Platform fee + **royalty on resales**
+- Seller & royalty payouts
+- Shipping tracking, digital downloads
+
+</td>
+<td width="33%" valign="top">
+
+#### 🧑‍💼 Admin panel
+- Approvals, users, roles, suspensions
+- Transfers, payouts, analytics
+- CSV reports, activity log
+- **Blockchain** & **security-label** control centers
+
+</td>
+</tr>
+</table>
+
+<div align="center">
+<img src="docs/screenshots/shop.jpg" alt="Shop" width="49%" />
+<img src="docs/screenshots/product.jpg" alt="Product page" width="49%" />
+</div>
+
+---
+
+## 🛡️ Invisible anti-counterfeit labels
+
+<div align="center">
+<img src="docs/screenshots/verify.jpg" alt="Verify page" width="66%" />
+<img src="docs/screenshots/mobile.jpg" alt="Mobile verify page" width="24%" />
+</div>
+
+### How it works
+
+```mermaid
+flowchart LR
+    A["🏺 Item"] --> B["🔢 12-digit code"]
+    B --> C["🧬 CRC-16 + Reed-Solomon<br/>+ secret scrambling"]
+    C --> D["🎨 Hide in logo colours<br/>(blue-yellow channel)"]
+    D --> E["🖨️ Print 4.3 cm label"]
+    E --> F["📱 Phone photo"]
+    F --> G["🔍 Find & straighten logo<br/>(SIFT + homography)"]
+    G --> H["🧮 Decode hidden bits"]
+    H --> I{"Result"}
+    I -->|code| J["✅ Registry + blockchain"]
+    I -->|000000000000| K["❌ Not genuine"]
+    I -->|error| L["🔄 Retake photo"]
+```
+
+| Requirement | ✅ How TraceCraft meets it |
+| --- | --- |
+| **Invisible encoding** | Code spread over 1024 soft 1.35 mm cells in the **blue-yellow (Cb)** channel; brightness untouched |
+| **Visually identical** | PSNR **41 dB**, SSIM **0.993**, mean ΔE **1.5** at the default strength |
+| **Ordinary printing, < 5 cm** | **512 × 512 px @ 300 DPI = 43.35 mm** (< 590 px); PNG + A4 PDF with cut marks |
+| **Phone recognition** | `/verify/` with camera capture, **1–3 photos fused** for robustness |
+| **Decoding** | SIFT/RANSAC localisation, sub-pixel ECC alignment, informed decoding, RS error correction |
+| **Original logo → all zeros** | Presence test returns **`000000000000`** |
+| **Unreadable → error** | Error codes: `LOGO_NOT_FOUND` · `TOO_SMALL` · `TOO_BLURRY` · `TOO_DARK` · `OVEREXPOSED` · `UNREADABLE` |
+| **Authenticity verification** | Code → label registry → product → **blockchain anchor** + copy detection |
+
+### Verdicts
+
+| | Verdict | Meaning |
+|:-:|---|---|
+| ✅ | **Genuine** | Hidden code belongs to an issued label, blockchain anchor intact, nothing unusual |
+| ⚠️ | **Suspicious** | Valid code, but revoked, or scanned very often / from many networks (likely a copy) |
+| ❌ | **Not genuine** | The emblem carries no hidden code (`000000000000`) |
+| ❓ | **Unknown code** | A code was found but never issued |
+| 🔄 | **Unreadable** | Photo too blurry / small / dark: shows the specific reason and tips |
+
+<div align="center">
+<img src="docs/screenshots/result.jpg" alt="Genuine result" width="80%" />
+</div>
+
+### Label toolkit (Admin → Security labels)
+
+| Tool | What it does |
+| --- | --- |
+| 📊 **Overview** | All labels, scan statistics, suspicious alerts, unreadable-photo reasons |
+| 🎨 **Logo designs** | Upload **any logo** (PNG/JPG, transparent OK). It is auto-fitted to 512 px, scored for suitability (0–100) and **self-tested** with simulated print + phone photos. Several designs can be active; the decoder detects which one is in the photo. |
+| 🎚️ **Printer calibration** | One A4 sheet with strengths **S3–S9** + an unencoded control. Photograph the labels and the system recommends the **most invisible strength that still decodes ≥ 90%** on your printer. |
+| 🧪 **Decoder lab** | Encode any code (PSNR / SSIM / ΔE + ×12 difference image) and decode test photos against an expected code to build an accuracy table |
+| 📈 **Evaluation** | Automated robustness & invisibility study with charts and CSV export |
+
+<div align="center">
+<img src="docs/screenshots/calibration.jpg" alt="Printer calibration" width="49%" />
+<img src="docs/screenshots/labels_admin.jpg" alt="Labels overview" width="49%" />
+</div>
+
+> 🖨️ **Printing tips:** print at **100% / Actual size** (turn off *Fit to page*), colour, best quality, matte or sticker paper.
+> 📸 **Photo tips:** even light, no glare, 10–20 cm away, label fills the frame, tap to focus.
+
+---
+
+## 📈 Evaluation results
+
+Simulated print → paper → phone channel (printer tone, ink cross-talk, dot gain, paper grain, camera
+pose, tilt, lighting, blur, noise, JPEG). **Strength 5 · 205 decodes.**
+
+<div align="center">
+<img src="docs/screenshots/evaluation.jpg" alt="Evaluation dashboard" width="88%" />
+</div>
+
+<table>
+<tr><td valign="top">
+
+| Outcome | Result |
+| --- | :-: |
+| Encoded → correct code | **100%** |
+| Unencoded logo → zeros | **100%** |
+| Not a label → error | **100%** |
+| Wrong codes | **0** |
+| Decode time (CPU) | ~1.2 s |
+
+</td><td valign="top">
+
+| Strength | PSNR | SSIM | Decoded |
+| :-: | :-: | :-: | :-: |
+| 3 | 45.5 dB | 0.997 | 5/5 |
+| 4 | 43.0 dB | 0.996 | 5/5 |
+| **5** | **41.1 dB** | **0.993** | **5/5** |
+| 6 | 39.5 dB | 0.991 | 5/5 |
+| 8 | 37.0 dB | 0.985 | 5/5 |
+
+</td><td valign="top">
+
+| Factor | Reliable up to |
+| --- | --- |
+| Blur | σ 3.5 px |
+| Tilt | 12% |
+| Label in photo | ≥ 350 px |
+| JPEG | q ≥ 45 |
+| Exposure | 0.4×–1.2× |
+
+</td></tr>
+</table>
+
+Full tables: [`docs/evaluation/evaluation.md`](docs/evaluation/evaluation.md) · CSV: [`docs/evaluation/evaluation.csv`](docs/evaluation/evaluation.csv)
+
+```bash
+python manage.py label_evaluate --samples 5     # reproduce (≈ 8 min), or Admin → Evaluation
+```
+
+---
+
+## 🔗 Blockchain
+
+One service layer with **two switchable networks**, controlled from **Admin → Blockchain** or the terminal:
 
 | Mode | What it is | Setup |
 | --- | --- | --- |
-| **Local ledger** (default) | Built-in hash chain in the database. Each block stores `sha256(index, timestamp, action, payload, previous_hash)`, so editing any record breaks the chain and *Verify* reports the block. | None |
-| **Ethereum / Ganache** | The `ProductRegistry` Solidity contract (`blockchain/contracts/`) through Web3 | `npm run chain`, then *Deploy contract* |
+| 🗄️ **Local ledger** (default) | Hash-chained blocks in the database: `sha256(index ‖ timestamp ‖ action ‖ payload ‖ previous_hash)`. Editing any record breaks the chain and *Verify* names the block. | none |
+| ⟠ **Ethereum / Ganache** | The `ProductRegistry` Solidity contract through Web3 | `npm run chain` → *Deploy contract* |
 
-How it works:
+| Event | On-chain record |
+| --- | --- |
+| Product approved | **mint** token to the potter's wallet |
+| Sale completed | **transfer** seller → buyer |
+| Security label issued | **anchor** `sha256(code ‖ product)` |
 
-- **Approve a product** → mint a token for the potter's wallet (every user gets a custodial wallet)
-- **Complete a sale** → `transferOwnership` on-chain, from the seller's address to the buyer's
-- **If the chain is down**, the sale still completes. The mint or transfer is stored as *failed* and
-  shown in the queue, and **Sync all** (or `chain sync`) retries it in the right order.
-- **Verify** re-hashes the whole ledger (local) or checks the contract (Ethereum). The trace page
-  verifies each piece and checks that the on-chain owner matches the current owner.
+If the chain is offline, sales still complete and the chain write is **queued**; **Sync all** retries it.
 
 ```bash
-python manage.py chain status            # mode, connection, counts, queue
-python manage.py chain mode ethereum     # or: local
-python manage.py chain deploy            # Ethereum: deploy ProductRegistry
-python manage.py chain sync              # mint/transfer everything still pending
-python manage.py chain verify            # tamper check
+python manage.py chain status | mode local|ethereum | deploy | wallets | sync | verify
 ```
 
-**Tamper demo:** in `/management/blockchain/ledgerblock/`, edit any block's payload (for example a
-price), then click *Verify chain integrity* in Admin → Blockchain, or open that product's trace page.
+<div align="center">
+<img src="docs/screenshots/blockchain.jpg" alt="Blockchain control center" width="80%" />
+</div>
 
-## Invisible anti-counterfeit labels
+---
 
-Each item can get a **security label**: the TraceCraft emblem (512×512 px = **4.33 cm at 300 DPI**,
-under the 5 cm / 590 px limit) with a unique **12-digit code hidden invisibly** in its colours.
-After printing on an ordinary colour printer, a phone photo of the label is enough to recover the
-code and verify the item.
-
-```
-GENERATE  item → 12-digit code (Luhn check digit) → CRC-16 + Reed-Solomon → keyed scrambling
-          → hidden in the emblem's blue-yellow (Cb) channel → PNG / A4 PDF at 300 DPI → print
-          → hash of the code anchored on the blockchain
-VERIFY    phone photo → find emblem (SIFT + RANSAC homography, ECC sub-pixel refine)
-          → colour-calibrated residual vs. the reference emblem → per-cell correlation
-          → per-bit t-statistics → Reed-Solomon (with erasures) + CRC → code
-          → label registry + blockchain anchor + copy-detection → verdict
-```
-
-| Decoder input | Output |
-| --- | --- |
-| Original, unencoded emblem (file or photo) | `000000000000` (`not_encoded`) |
-| Printed & photographed encoded label | the 12-digit code (`ok`) |
-| No emblem found / too blurry / unreadable | `error` + hint to retake the photo |
-
-Verification verdicts: **Genuine** · **Suspicious** (revoked, or scanned very often or from many
-networks, which suggests a copied label) · **Not genuine** (no hidden code) · **Unknown code** ·
-**Unreadable**.
-
-| Where | What |
-| --- | --- |
-| `/verify/` | Public mobile page: take a photo → result page |
-| Product page → *Authenticity* | Creator/owner/admin: *Create security label* |
-| `/labels/` | Label studio: all your items and their labels |
-| `/labels/<id>/` | Print: A4 PDF sheet with cut marks, PNG at 300 DPI, revoke, scan history |
-| `/admin/labels/` | All labels, scan statistics, suspicious scans |
-| `/admin/labels/lab/` | Decoder lab: encode any code (PSNR/SSIM/ΔE + difference image), decode test photos with an expected code → accuracy table |
-| `POST /api/labels/decode/` | `image` file → `{status, code, confidence}` |
-| `POST /api/labels/verify/` | `image` file → full verdict JSON |
+## 🔌 REST API
 
 ```bash
-python manage.py label_codec encode 123456789012 label.png   # encode with the default emblem
-python manage.py label_codec decode photo.jpg                # decode any photo
-python manage.py label_codec benchmark --n 50 --severity 1.2 # simulated print + phone test
+# decoder only → {status: ok | not_encoded | error, code, error_code, confidence}
+curl -F "image=@photo.jpg" http://127.0.0.1:8000/api/labels/decode/
+
+# full verification (decode + registry + blockchain) → verdict + product info
+curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/labels/verify/
 ```
 
-**Printing:** print at **100% / Actual size** (turn off "Fit to page"), colour, best quality,
-matte or sticker paper. **Photographing:** good even light, label fills most of the frame,
-10–20 cm away, in focus.
+<details>
+<summary><b>Example response</b></summary>
 
-**Testing from your phone on the same Wi-Fi:** run `npm run dev -- 0.0.0.0:8000`, add your PC's
-LAN IP to `ALLOWED_HOSTS` in `TraceCraft/local_settings.py`, then open `http://<PC-IP>:8000/verify/`
-on the phone.
+```json
+{
+  "result": "genuine",
+  "decoder_status": "ok",
+  "code": "440559959497",
+  "error_code": null,
+  "reasons": [],
+  "product": {
+    "code": "TC-2026-1004",
+    "name": "Cobalt Drip Cylinder Vase",
+    "creator": "mei_lin",
+    "trace_url": "http://127.0.0.1:8000/trace/TC-2026-1004/"
+  }
+}
+```
 
-**Keep the secret:** codes are scrambled with `LABEL_SECRET` (environment variable). Labels can
-only be decoded with the secret they were printed with, so set it once and never change it.
+</details>
 
-Simulation results (default strength 5.0, `labels/watermark/simulate.py` models printer tone/ink/dot
-gain plus camera pose, lighting, blur, noise and JPEG):
+---
 
-| Strength | PSNR | SSIM | Encoded photos decoded | Unencoded → all zeros | False codes |
-| --- | --- | --- | --- | --- | --- |
-| 3.5 | 44.2 dB | 0.997 | 24/24 | 12/12 | 0 |
-| 4.5 | 42.0 dB | 0.995 | 24/24 | 12/12 | 0 |
-| 7.0 | 38.2 dB | 0.988 | 30/30 | 15/15 | 0 |
+## 🧰 Command reference
 
-Real printers and phones are harsher than the simulator. Use the Decoder lab with your own prints
-to measure the real success rate. If it's low, raise the strength (Django admin → Label designs).
-The emblem itself is generated by `python -m labels.design.build_logo`; it is designed with mid-tone
-colours and texture so the hidden signal has room to hide.
-
-**Limitation:** a perfect colour photocopy of a genuine label also copies the hidden code. This is
-mitigated by scan monitoring (suspicious verdicts), revocation and the link to the ownership record.
-
-## Project layout
-
-| App | Contents |
+| Command | Purpose |
 | --- | --- |
-| `customauth` | Email login, registration with confirmation, profile (username, avatar, bank details, payment QR), roles and suspension |
-| `marketplace` | Products, images, categories, orders/transfers, reviews, wishlist, royalties, activity log, QR codes, order services, seed command |
-| `communication` | Messages, notifications, announcements |
-| `blockchain` | Chain config, wallets, local ledger, tokens and transfers, Ethereum backend, Solidity contract, `chain` command |
-| `panel` | Custom admin panel at `/admin/` |
-| `labels` | Invisible security labels: watermark library (`labels/watermark/`), emblem design, label registry, verification, API, decoder lab |
-| `dashboard` | Personal dashboard at `/dashboard/` |
+| `npm run setup` | One-command project setup |
+| `npm run dev` | Django + Tailwind watcher |
+| `npm run build:css` | Build Tailwind once |
+| `npm run chain` | Local Ganache Ethereum node |
+| `python manage.py seed_data --yes` | Fresh demo data (⚠️ deletes existing data) |
+| `python manage.py create_admin <user> <email> <pw>` | Create the admin |
+| `python manage.py chain …` | Blockchain control |
+| `python manage.py label_codec encode <code> out.png` | Encode a label |
+| `python manage.py label_codec decode photo.jpg` | Decode any photo |
+| `python manage.py label_codec benchmark --n 40` | Quick robustness benchmark |
+| `python manage.py label_evaluate` | Full evaluation → `docs/evaluation/` |
+| `python manage.py test` | 45 automated tests |
 
-## Quick Setup
+---
 
-Requires [Python](https://www.python.org/) 3.10+ (3.12 recommended) and
-[Node.js](https://nodejs.org/) 22+. After cloning, run:
-
-```bash
-npm run setup
-npm run dev
-```
-
-Then open <http://127.0.0.1:8000/>.
-
-`npm run setup` walks through the whole project setup in the terminal:
+## 🗂️ Project structure
 
 ```text
-┌  Let's get you set up
-│
-◆  Checking tools                                       1/7 ━━──────────
-│  ✔ Node.js                                                    v24.18.0
-│  ✔ Python  system                                              v3.12.7
-│
-◆  Virtual environment                                  2/7 ━━━─────────
-│  ✔ Creating venv/                                                 5.4s
-│
-◆  Python packages                                      3/7 ━━━━━───────
-│  ✔ Installing requirements.txt                                   25.0s
-│
-◆  Local settings & logs                                4/7 ━━━━━━━─────
-│  ◇ What is your site called? · My App
-│  ◇ Which OS are you on? · Windows
-│  Windows · Command Prompt
-│  $ copy examples\local_settings.example TraceCraft\local_settings.py
-│  ✔ Created local_settings.py  SITE_NAME = My App
-│  $ mkdir logs
-│  ✔ Created logs/  debug.log and warnings.log are written here
-│
-◆  Tailwind CSS                                         5/7 ━━━━━━━━━───
-│  ✔ Installing npm packages                                       14.4s
-│  ✔ Building static/css/tailwind.css                               0.5s
-│
-◆  Database                                             6/7 ━━━━━━━━━━──
-│  ✔ Applying migrations                                            1.2s
-│
-◆  Admin account                                        7/7 ━━━━━━━━━━━━
-│  ◇ Create a superuser now? · Yes
-│
-└  ✔ Ready in 55.2s
+TraceCraft/
+├── TraceCraft/            ⚙️  settings, root URLs, context processors
+├── customauth/            👤 email login, registration, profiles, roles, suspension
+├── marketplace/           🛒 products, orders, royalties, reviews, wishlist, QR, seed data
+├── communication/         💬 messages, notifications, announcements
+├── blockchain/            🔗 local ledger + Ethereum backends, wallets, Solidity contract
+├── panel/                 🧑‍💼 admin panel (/admin/)
+├── labels/                🛡️ invisible security labels
+│   ├── watermark/         🧬 codec library (framework-independent)
+│   │   ├── codec.py       ·  code → CRC + Reed-Solomon → scrambled bits
+│   │   ├── embed.py       ·  encoder (Cb-channel spread pattern, perceptual mask)
+│   │   ├── locate.py      ·  SIFT + RANSAC + ECC localisation
+│   │   ├── decode.py      ·  informed decoder, multi-photo fusion, error codes
+│   │   ├── simulate.py    ·  print + phone-camera simulator
+│   │   └── metrics.py     ·  PSNR, SSIM, ΔE
+│   ├── design/            🎨 emblem generator, logo preparation & scoring
+│   ├── services.py        ·  issue / verify / calibration
+│   ├── evaluation.py      ·  robustness & invisibility study
+│   └── views.py, admin_views.py
+├── dashboard/             📊 personal dashboard
+└── docs/                  📚 technical documentation, evaluation, screenshots
 ```
 
-| Step | What it does |
-| --- | --- |
-| Checking tools | Finds Node.js and Python 3.10+ (`py -3`, `python` or `python3`) |
-| Virtual environment | Creates `venv/` unless `venv/`, `.venv/` or `env/` already exists |
-| Python packages | Upgrades pip and installs `requirements.txt` into the venv |
-| Local settings & logs | Asks for a site name and your OS (macOS / Linux / Windows, auto-detected), shows that OS's commands, then creates `local_settings.py` from `examples/local_settings.example` and the `logs/` directory (each skipped if it already exists) |
-| Tailwind CSS | Runs `npm install` and builds `static/css/tailwind.css` |
-| Database | Runs `migrate` |
-| Admin account | Offers to run `createsuperuser` (skipped if a superuser exists) |
+---
 
-It's safe to re-run: finished steps are skipped or finish instantly. If a
-step fails, the end of its output is shown with a hint on how to fix it.
+## ⚙️ Configuration
 
-| Option | Effect |
-| --- | --- |
-| `npm run setup -- --yes` (or `-y`) | Accept all defaults, never prompt (good for CI) |
-| `npm run setup -- --no-superuser` | Skip the superuser step |
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `LABEL_SECRET` (env) | dev value | 🔐 Scrambles the hidden code. **Set once and never change it**: printed labels only decode with the secret they were made with. |
+| `BLOCKCHAIN_MODE` (env) | `local` | Initial network; switch later in the admin |
+| `BLOCKCHAIN_RPC_URL` (env) | `http://127.0.0.1:8545` | Ganache / Ethereum node |
+| `SITE_URL` (env) | `http://127.0.0.1:8000` | Used in QR codes & metadata |
+| `EMAIL_BACKEND` (env) | console in DEBUG | Confirmation emails print in the terminal during development |
 
-Email settings in `local_settings.py` are placeholders — registration and
-password reset emails won't send until you fill them in.
+---
 
-### npm scripts
+## 🧪 Quality
 
-| Command | Description |
-| --- | --- |
-| `npm run setup` | Interactive one-command project setup |
-| `npm run dev` | Django dev server + Tailwind watcher in one terminal |
-| `npm run build:css` | One-off minified Tailwind build |
-| `npm run watch:css` | Rebuild Tailwind on every save |
-| `npm run chain` | Start a local Ganache Ethereum node (chain id 1337, data kept in `chain_data/`) |
-
-The scripts live in [`scripts/`](scripts/) and only depend on Node.js itself
-(plus `concurrently` for `npm run dev`).
-
-## Development Setup (manual)
-
-1. Create a repository from this template or clone it
-
-   ```bash
-   git clone git@github.com:CodeOnTechnologys/TraceCraft.git
-   ```
-2. Create and activate a virtual environment
-
-   ```bash
-   python -m venv venv
-   source venv/bin/activate        # macOS / Linux
-   venv\Scripts\activate           # Windows
-   ```
-3. Install Python dependencies
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Create your local settings from the example
-
-   ```bash
-   # macOS / Linux
-   cp examples/local_settings.example TraceCraft/local_settings.py
-   ```
-
-   ```bat
-   :: Windows
-   copy examples\local_settings.example TraceCraft\local_settings.py
-   ```
-
-   `SECRET_KEY` generates itself automatically on first run — nothing to
-   do there. Edit `local_settings.py` to set `SITE_NAME` (used in page
-   titles and emails), `ALLOWED_HOSTS`, your database, and email (Gmail
-   SMTP) settings — registration and password reset emails won't send
-   until email is configured. The `logs/` directory is created
-   automatically on first run.
-5. (Optional) Rename the project from `TraceCraft` to your own name
-
-   ```bash
-   python manage.py renameproject TraceCraft <your_project_name>
-   ```
-6. Apply migrations
-
-   ```bash
-   python manage.py migrate
-   ```
-7. Create a superuser
-
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-## Tailwind CSS Setup
-
-Tailwind is compiled locally with the Tailwind CLI via npm — not loaded from
-a CDN. Requires [Node.js](https://nodejs.org/) and npm.
-
-1. Install frontend dependencies
-   ```bash
-   npm install
-   ```
-2. Build Tailwind once (minified), or watch for changes:
-   ```bash
-   npm run build:css   # one-off minified build
-   npm run watch:css   # rebuilds on every save
-   ```
-
-Tailwind's source lives at `static_src/input.css` and compiles to
-`static/css/tailwind.css`. Static assets in general (images, fonts, the
-compiled CSS) live under `static/` — that directory is tracked in git
-(except the generated CSS file itself). `staticfiles/` is the separate
-`STATIC_ROOT` that `collectstatic` writes to for production; it's fully
-generated and gitignored — never add files there by hand.
-
-## Running the Project
-
-Run Django and the Tailwind watcher together in one terminal:
-
-```bash
-npm run dev
-```
-
-It prints a banner with the local and admin URLs, then streams both
-processes with timestamped, labelled output. Stopping one (or pressing
-Ctrl+C) stops both.
-
-```text
-  ╭─────────────────────────────────────────────────────────╮
-  │  ◆ Django Boilerplate dev server                        │
-  │                                                         │
-  │  Local  http://127.0.0.1:8000/                          │
-  │  Admin  http://127.0.0.1:8000/management/               │
-  │  CSS    static_src/input.css → static/css/tailwind.css  │
-  │  Python venv/                                           │
-  │                                                         │
-  │  Press  Ctrl+C to stop both processes                   │
-  ╰─────────────────────────────────────────────────────────╯
-
-00:42:45  CSS  │ Done in 76ms
-00:42:45  WEB  │  * Running on http://127.0.0.1:8000
-```
-
-| Option | Effect |
-| --- | --- |
-| `npm run dev -- 0.0.0.0:9000` | Serve on a different address/port (or set `DJANGO_ADDR`) |
-| `PYTHON=python3 npm run dev` | Use a specific Python instead of the auto-detected `venv/` |
-| `NO_COLOR=1` / `FORCE_COLOR=1` | Turn terminal colors off / force them on |
-
-Or run them separately:
-
-```bash
-python manage.py runserver_plus   # or: python manage.py runserver
-npm run watch:css
-```
-
-Before deploying, run `npm run build:css` followed by
-`python manage.py collectstatic`.
-
-## Running Tests
+- ✅ **45 automated tests**: codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ `flake8` clean · formatted with `black`
+- ✅ Every page checked for visitors, buyers, sellers and admins
 
 ```bash
 python manage.py test
 ```
 
-The `marketplace` tests cover minting on approval, fee/royalty maths, resale royalties,
-double-purchase protection, receipt → verify flow, ledger tamper detection and an offline
-Ethereum node. The `customauth` tests cover registration, email confirmation, login
-(including safe `?next=` redirects and case-insensitive email), and the
-forgot/reset password flow. Emails are captured in memory during tests, so
-no SMTP setup is needed.
+---
 
-## Auth Notes
+## ⚠️ Limitations
 
-- Emails are stored lowercase and matched case-insensitively at login.
-- New accounts stay inactive until the confirmation link is clicked.
-- The forgot-password form shows the same message whether or not the email
-  has an account, so it can't be used to discover registered emails.
-- Password reset links expire after 1 hour and work only once.
+- A **perfect colour photocopy** of a genuine label also copies the hidden code. This is mitigated by
+  scan monitoring (*Suspicious* verdicts), revocation and the link to the ownership record.
+- The evaluation uses a **simulated** print-and-camera channel. Measure your own printer with
+  **Printer calibration** and the **Decoder lab**.
 
-## Pointing the Repo at Your Own GitHub Remote
+📚 **Full technical documentation:** [`docs/anti-counterfeit-label.md`](docs/anti-counterfeit-label.md)
 
-Check your current remote:
+---
 
-```bash
-git remote -v
-```
+<div align="center">
 
-Replace the template's remote with your own repository:
+Made with 🏺 for potters and collectors · **TraceCraft** © 2026
 
-```bash
-git remote remove origin
-git remote add origin git@github.com:<your-username>/<your-repo>.git
-git push -u origin main
-```
+</div>

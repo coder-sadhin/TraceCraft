@@ -1,0 +1,44 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}Printer calibration{% endblock %}
+{% block panel %}
+{% include "labels/_admin_tabs.html" with heading="Printer calibration" subheading="Find the most invisible strength that still decodes reliably on YOUR printer and phone." %}
+<form method="get" class="flex flex-wrap items-center gap-2 mb-6">
+    <label class="text-sm text-gray-600">Design</label>
+    <select name="design" class="input py-2 w-72" onchange="this.form.submit()">{% for d in designs %}<option value="{{ d.pk }}" {% if d.pk == design.pk %}selected{% endif %}>{{ d.name }}{% if d.is_default %} (default){% endif %}</option>{% endfor %}</select>
+    <span class="chip">current strength {{ design.strength|floatformat:"-1" }}</span>
+</form>
+
+<div class="grid md:grid-cols-4 gap-4 mb-8">
+    <div class="card p-5"><span class="w-9 h-9 rounded-full ink-bg text-white flex items-center justify-center font-semibold">1</span><p class="font-semibold mt-3">Download the sheet</p><p class="text-sm text-gray-500 mt-1">7 strengths (S3–S9) + 1 unencoded control.</p>
+        <a href="{% url 'labels:calibration_sheet' %}?design={{ design.pk }}" class="btn-primary text-sm mt-4"><i class="fas fa-file-pdf"></i> Calibration PDF</a></div>
+    <div class="card p-5"><span class="w-9 h-9 rounded-full ink-bg text-white flex items-center justify-center font-semibold">2</span><p class="font-semibold mt-3">Print at 100%</p><p class="text-sm text-gray-500 mt-1">"Actual size", colour, best quality. Each label is {{ label_mm|floatformat:1 }} mm.</p></div>
+    <div class="card p-5"><span class="w-9 h-9 rounded-full ink-bg text-white flex items-center justify-center font-semibold">3</span><p class="font-semibold mt-3">Photograph each label</p><p class="text-sm text-gray-500 mt-1">One label per photo, 3+ photos each, in different light.</p></div>
+    <div class="card p-5"><span class="w-9 h-9 rounded-full ink-bg text-white flex items-center justify-center font-semibold">4</span><p class="font-semibold mt-3">Upload in the lab</p><p class="text-sm text-gray-500 mt-1">Choose the matching "Calibration S…" target.</p>
+        <a href="{% url 'labels:lab' %}?design={{ design.pk }}" class="btn-secondary text-sm mt-4"><i class="fas fa-flask"></i> Decoder lab</a></div>
+</div>
+
+<div class="card overflow-hidden">
+    <div class="p-6 border-b flex flex-wrap items-center justify-between gap-4">
+        <div><h2 class="font-sans font-semibold text-gray-900">Results on your printer</h2><p class="text-sm text-gray-500">Lower strength = more invisible. Pick the lowest one with ≥ 90% success.</p></div>
+        {% if report.recommended %}
+        <form method="post" action="{% url 'labels:calibration_apply' %}" class="flex items-center gap-3">{% csrf_token %}<input type="hidden" name="design" value="{{ design.pk }}"><input type="hidden" name="strength" value="{{ report.recommended }}">
+            <span class="text-sm">Recommended: <strong class="text-emerald-600">{{ report.recommended|floatformat:"-1" }}</strong></span><button class="btn-primary text-sm"><i class="fas fa-check"></i> Apply</button></form>
+        {% else %}<span class="chip">Need ≥ 3 photos per strength for a recommendation</span>{% endif %}
+    </div>
+    <div class="p-6 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+        {% for r in report.rows %}
+        <div class="rounded-2xl border p-4 text-center {% if r.rate is None %}border-gray-200{% elif r.rate >= 90 %}border-emerald-300 bg-emerald-50{% elif r.rate >= 50 %}border-amber-300 bg-amber-50{% else %}border-red-300 bg-red-50{% endif %} {% if report.recommended == r.strength %}ring-2 ring-emerald-500{% endif %}">
+            <p class="text-xs text-gray-500">S{{ r.strength|floatformat:0 }}</p>
+            <p class="font-display text-3xl font-semibold mt-1">{% if r.rate is None %}—{% else %}{{ r.rate }}%{% endif %}</p>
+            <p class="text-xs text-gray-500 mt-1">{{ r.ok }}/{{ r.total }} decoded</p>
+            {% if design.strength == r.strength %}<span class="badge bg-gray-900 text-white mt-2">current</span>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="rounded-2xl border border-dashed p-4 text-center {% if report.control.rate is None %}border-gray-300{% elif report.control.rate >= 90 %}border-emerald-300 bg-emerald-50{% else %}border-red-300 bg-red-50{% endif %}">
+            <p class="text-xs text-gray-500">Control</p>
+            <p class="font-display text-3xl font-semibold mt-1">{% if report.control.rate is None %}—{% else %}{{ report.control.rate }}%{% endif %}</p>
+            <p class="text-xs text-gray-500 mt-1">{{ report.control.ok }}/{{ report.control.total }} → zeros</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

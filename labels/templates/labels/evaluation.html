@@ -1,0 +1,140 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}Evaluation{% endblock %}
+{% block panel %}
+{% include "labels/_admin_tabs.html" with heading="Evaluation suite" subheading="Automated invisibility and robustness measurements on simulated print + phone photos — ready for the project report." %}
+
+<div class="grid xl:grid-cols-3 gap-6 mb-6">
+    <form method="post" action="{% url 'labels:evaluation_start' %}" class="card p-6 space-y-4">{% csrf_token %}
+        <h2 class="font-sans font-semibold text-gray-900"><i class="fas fa-play text-indigo-600 mr-2"></i>New run</h2>
+        <div><label class="form-label">Design</label><select name="design" class="input">{% for d in designs %}<option value="{{ d.pk }}" {% if d.pk == design.pk %}selected{% endif %}>{{ d.name }} (strength {{ d.strength|floatformat:"-1" }})</option>{% endfor %}</select></div>
+        <div><label class="form-label">Samples per point</label><select name="samples" class="input"><option value="2">2 · quick (~3 min)</option><option value="3" selected>3 · standard (~4 min)</option><option value="6">6 · thorough (~9 min)</option></select></div>
+        <button class="btn-primary w-full" {% if running %}disabled{% endif %}><i class="fas fa-flask-vial"></i> Start evaluation</button>
+        <p class="text-xs text-gray-500">Terminal alternative: <code class="mono">python manage.py label_evaluate</code> (also writes CSV + Markdown to <code class="mono">docs/evaluation/</code>).</p>
+    </form>
+
+    <div class="xl:col-span-2 card p-6">
+        {% if running %}
+        <div x-data="evalProgress({{ running.pk }})" x-init="poll()">
+            <div class="flex items-center justify-between"><h2 class="font-sans font-semibold text-gray-900"><i class="fas fa-circle-notch fa-spin text-indigo-600 mr-2"></i>Evaluation running</h2><span class="text-sm text-gray-500" x-text="duration + ' s'"></span></div>
+            <div class="h-3 rounded-full bg-gray-100 mt-5 overflow-hidden"><div class="h-full gradient-bg transition-all duration-700" :style="`width: ${progress}%`"></div></div>
+            <div class="flex justify-between text-sm mt-2"><span class="text-gray-600" x-text="step"></span><span class="font-semibold" x-text="progress + '%'"></span></div>
+        </div>
+        {% elif current %}
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 class="font-sans font-semibold text-gray-900">Run #{{ current.pk }} · {{ current.started_at|date:"M j, H:i" }}</h2>
+                <p class="text-sm text-gray-500">{{ current.design.name|default:"—" }} · strength {{ current.strength|floatformat:"-1" }} · {{ current.samples }} samples/point · {{ current.duration }} s</p></div>
+            <a href="{% url 'labels:evaluation_csv' current.pk %}" class="btn-secondary text-sm"><i class="fas fa-file-csv"></i> CSV</a>
+        </div>
+        {% with s=current.results.summary %}
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
+            <div class="rounded-2xl bg-emerald-50 p-4"><p class="text-xs text-emerald-700">Encoded → code</p><p class="font-display text-3xl font-semibold text-emerald-700">{{ s.encoded_success }}%</p></div>
+            <div class="rounded-2xl bg-sky-50 p-4"><p class="text-xs text-sky-700">Unencoded → zeros</p><p class="font-display text-3xl font-semibold text-sky-700">{{ s.unencoded_zero }}%</p></div>
+            <div class="rounded-2xl bg-gray-100 p-4"><p class="text-xs text-gray-600">Not a label → error</p><p class="font-display text-3xl font-semibold text-gray-800">{{ s.non_label_error }}%</p></div>
+            <div class="rounded-2xl {% if s.false_codes %}bg-red-50{% else %}bg-emerald-50{% endif %} p-4"><p class="text-xs {% if s.false_codes %}text-red-700{% else %}text-emerald-700{% endif %}">Wrong codes</p><p class="font-display text-3xl font-semibold {% if s.false_codes %}text-red-700{% else %}text-emerald-700{% endif %}">{{ s.false_codes }}</p></div>
+        </div>
+        <p class="text-sm text-gray-500 mt-3">PSNR {{ s.psnr }} dB · SSIM {{ s.ssim }} · mean decode {{ s.decode_ms }} ms · {{ s.decodes }} decodes</p>
+        {% endwith %}
+        {% else %}
+        <div class="h-full flex flex-col items-center justify-center text-center py-8"><span class="w-14 h-14 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center text-xl"><i class="fas fa-chart-line"></i></span><p class="font-semibold mt-3">No evaluation yet</p><p class="text-sm text-gray-500">Start a run to generate charts for your report.</p></div>
+        {% endif %}
+    </div>
+</div>
+
+{% if current and not running %}
+{{ current.results|json_script:"eval-data" }}
+<div class="grid xl:grid-cols-2 gap-6">
+    <div class="card p-6 xl:col-span-2">
+        <h3 class="font-sans font-semibold text-gray-900">Invisibility vs. robustness</h3>
+        <p class="text-sm text-gray-500">Higher strength → lower PSNR (more visible) but more robust decoding.</p>
+        <div class="h-72 mt-4"><canvas id="chart-strength"></canvas></div>
+    </div>
+    {% for key, sweep in current.results.sweeps.items %}
+    <div class="card p-6"><h3 class="font-sans font-semibold text-gray-900">{{ sweep.title }} <span class="text-sm font-normal text-gray-500">({{ sweep.unit }})</span></h3>
+        <div class="h-56 mt-4"><canvas id="chart-{{ key }}"></canvas></div></div>
+    {% endfor %}
+    <div class="card p-6">
+        <h3 class="font-sans font-semibold text-gray-900">Confusion matrix</h3>
+        <p class="text-sm text-gray-500 mb-4">Rows = what was photographed · columns = decoder output</p>
+        <div class="overflow-x-auto">
+        <table class="min-w-full text-sm text-center">
+            <thead class="text-xs uppercase text-gray-500"><tr><th class="text-left py-2">Input</th><th>Correct code</th><th>Wrong code</th><th>All-zero</th><th>Error</th></tr></thead>
+            <tbody class="divide-y divide-gray-100">
+            {% for name, b in current.results.confusion.items %}
+            <tr><td class="text-left py-3 font-medium">{% if name == 'encoded' %}Encoded label{% elif name == 'unencoded' %}Unencoded logo{% else %}Not a label{% endif %}</td>
+                <td><span class="inline-block min-w-[2.5rem] px-2 py-1 rounded-lg {% if name == 'encoded' %}bg-emerald-100 text-emerald-800 font-semibold{% endif %}">{{ b.code }}</span></td>
+                <td><span class="inline-block min-w-[2.5rem] px-2 py-1 rounded-lg {% if b.wrong_code %}bg-red-100 text-red-700 font-semibold{% endif %}">{{ b.wrong_code }}</span></td>
+                <td><span class="inline-block min-w-[2.5rem] px-2 py-1 rounded-lg {% if name == 'unencoded' %}bg-emerald-100 text-emerald-800 font-semibold{% endif %}">{{ b.zeros }}</span></td>
+                <td><span class="inline-block min-w-[2.5rem] px-2 py-1 rounded-lg {% if name == 'not_label' %}bg-emerald-100 text-emerald-800 font-semibold{% endif %}">{{ b.error }}</span></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if runs %}
+<div class="card mt-6 overflow-x-auto">
+    <div class="p-5 border-b"><h3 class="font-sans font-semibold">History</h3></div>
+    <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
+    {% for r in runs %}
+    <tr><td class="px-4 py-3">#{{ r.pk }}</td><td class="px-4 py-3 text-gray-500">{{ r.started_at|date:"M j H:i" }}</td><td class="px-4 py-3">{{ r.design.name|default:"—" }}</td><td class="px-4 py-3">strength {{ r.strength|floatformat:"-1" }} · {{ r.samples }}/pt</td>
+        <td class="px-4 py-3"><span class="badge {% if r.status == 'done' %}bg-emerald-100 text-emerald-700{% elif r.status == 'running' %}bg-indigo-50 text-indigo-700{% else %}bg-red-100 text-red-700{% endif %}">{{ r.get_status_display }}</span></td>
+        <td class="px-4 py-3">{% if r.status == 'done' %}{{ r.results.summary.encoded_success }}% decoded{% elif r.error %}<span class="text-xs text-red-600">{{ r.error|truncatechars:60 }}</span>{% endif %}</td>
+        <td class="px-4 py-3 text-right">{% if r.status == 'done' %}<a href="?run={{ r.pk }}" class="text-indigo-600 hover:underline">View</a>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+function evalProgress(id) {
+    return {
+        progress: 0, step: 'Starting…', duration: 0,
+        poll() {
+            fetch(`/admin/labels/evaluation/${id}/status/`, {credentials: 'same-origin'}).then(r => r.json()).then(d => {
+                this.progress = d.progress; this.step = d.step || '…'; this.duration = d.duration;
+                if (d.status === 'running') setTimeout(() => this.poll(), 2500); else location.reload();
+            }).catch(() => setTimeout(() => this.poll(), 5000));
+        },
+    };
+}
+(function () {
+    const el = document.getElementById('eval-data');
+    if (!el || typeof Chart === 'undefined') return;
+    const data = JSON.parse(el.textContent);
+    const clay = '#c25e3a', teal = '#20706a', grid = 'rgba(0,0,0,0.06)';
+    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+    Chart.defaults.color = '#57514c';
+    const inv = data.invisibility || [];
+    new Chart(document.getElementById('chart-strength'), {
+        data: {
+            labels: inv.map(r => r.strength),
+            datasets: [
+                {type: 'bar', label: 'Decoded (%)', data: inv.map(r => r.rate), backgroundColor: 'rgba(194,94,58,0.75)', borderRadius: 8, yAxisID: 'y'},
+                {type: 'line', label: 'PSNR (dB)', data: inv.map(r => r.psnr), borderColor: teal, backgroundColor: teal, tension: 0.35, yAxisID: 'y1'},
+            ],
+        },
+        options: {maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+            scales: {x: {title: {display: true, text: 'Strength'}, grid: {display: false}},
+                     y: {min: 0, max: 100, title: {display: true, text: 'Decoded %'}, grid: {color: grid}},
+                     y1: {position: 'right', title: {display: true, text: 'PSNR dB'}, grid: {display: false}}}},
+    });
+    Object.entries(data.sweeps || {}).forEach(([key, sweep]) => {
+        const canvas = document.getElementById('chart-' + key);
+        if (!canvas) return;
+        new Chart(canvas, {
+            type: 'line',
+            data: {labels: sweep.points.map(p => p.x),
+                   datasets: [{label: 'Decoded (%)', data: sweep.points.map(p => p.rate), borderColor: clay,
+                               backgroundColor: 'rgba(194,94,58,0.12)', fill: true, tension: 0.35, pointRadius: 4}]},
+            options: {maintainAspectRatio: false, plugins: {legend: {display: false}},
+                      scales: {y: {min: 0, max: 100, grid: {color: grid}}, x: {grid: {display: false}, title: {display: true, text: sweep.unit}}}},
+        });
+    });
+})();
+</script>
+{% endblock %}

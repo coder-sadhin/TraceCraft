@@ -147,3 +147,128 @@ class LabelFlowTests(TestCase):
         self.assertEqual(r['Content-Type'], 'application/pdf')
         self.label.refresh_from_db()
         self.assertEqual(self.label.status, SecurityLabel.STATUS_PRINTED)
+
+
+class ErrorCodeAndMultiPhotoTests(SimpleTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.encoded = embed.encode(LOGO, '271828182845', KEY)
+
+    def test_error_codes(self):
+        tiny = (np.random.default_rng(1).random((120, 120, 3)) * 255).astype(np.uint8)
+        self.assertEqual(decode.decode_image(tiny, LOGO, KEY).error_code, 'IMAGE_TOO_SMALL')
+        noise = (np.random.default_rng(2).random((900, 900, 3)) * 255).astype(np.uint8)
+        self.assertEqual(decode.decode_image(noise, LOGO, KEY).error_code, 'LOGO_NOT_FOUND')
+        dark = (simulate.print_and_photograph(self.encoded, seed=8, light=0.12)).astype(np.uint8)
+        r = decode.decode_image(dark, LOGO, KEY)
+        self.assertIn(r.status, ('error', 'ok'))  # either too dark, or still readable — never a wrong code
+        if r.status == 'ok':
+            self.assertEqual(r.code, '271828182845')
+
+    def test_multi_photo_combination(self):
+        photos = [simulate.print_and_photograph(self.encoded, seed=20 + i, blur=2.2) for i in range(3)]
+        r = decode.decode_images(photos, {'logo': LOGO}, KEY)
+        self.assertEqual((r.status, r.code, r.photos_used), ('ok', '271828182845', 3))
+
+    def test_detects_the_right_design(self):
+        other = np.ascontiguousarray(np.rot90(LOGO))  # a different "logo"
+        r = decode.decode_images([self.encoded], {'a': other, 'b': LOGO}, KEY)
+        self.assertEqual((r.design_id, r.code), ('b', '271828182845'))
+
+
+class DesignToolTests(SimpleTestCase):
+    def test_prepare_transparent_non_square_logo(self):
+        from labels.design import analyze
+
+        img = Image.new('RGBA', (900, 300), (0, 0, 0, 0))
+        img.paste(Image.fromarray(LOGO).resize((300, 300)), (300, 0))
+        rgb = analyze.prepare_logo_image(img)
+        self.assertEqual(rgb.shape, (512, 512, 3))
+        result = analyze.analyse(rgb)
+        self.assertIn(result['verdict'], ('excellent', 'good', 'poor'))
+
+    def test_master_logo_scores_well_and_self_tests(self):
+        from labels.design import analyze
+
+        self.assertNotEqual(analyze.analyse(LOGO)['verdict'], 'poor')
+        st = analyze.self_test(LOGO, KEY, 5.0, trials=2)
+        self.assertEqual(st['decoded'], 2)
+        self.assertTrue(st['unencoded_zero'])
+
+
+class CalibrationAndEvaluationTests(SimpleTestCase):
+    def test_calibration_codes(self):
+        from labels.models import CALIBRATION_STRENGTHS, calibration_code, calibration_strength
+
+        codes = {calibration_code(s) for s in CALIBRATION_STRENGTHS}
+        self.assertEqual(len(codes), len(CALIBRATION_STRENGTHS))
+        for s in CALIBRATION_STRENGTHS:
+            code = calibration_code(s)
+            self.assertTrue(luhn_valid(code) and code.startswith('99'))
+            self.assertEqual(calibration_strength(code), s)
+
+    def test_tiny_evaluation_run_and_exports(self):
+        from unittest import mock
+
+        from labels import evaluation
+        from labels.management.commands.label_evaluate import markdown
+
+        with mock.patch.object(evaluation, 'STRENGTHS', [5.0]), mock.patch.object(
+            evaluation, 'SWEEPS', [('blur', 'Camera blur', 'σ px', 'blur', [1.0])]
+        ):
+            results = evaluation.run(LOGO, KEY, 5.0, samples=1)
+        self.assertEqual(results['confusion']['encoded']['total'], 2)
+        self.assertEqual(results['summary']['false_codes'], 0)
+        self.assertIn('section,parameter', evaluation.to_csv(results))
+        self.assertIn('Confusion matrix', markdown(results))
+
+
+@override_settings(LABEL_SECRET=KEY)
+class AdminToolPageTests(TestCase):
+    def setUp(self):
+        ChainConfig.objects.create(pk=1, mode='local')
+        self.admin = User.objects.create_superuser(email='a@example.com', password='x', username='admin')
+        self.client.force_login(self.admin)
+        self.design = services.ensure_default_design()
+
+    def test_pages_render(self):
+        for url in [
+            '/admin/labels/',
+            '/admin/labels/designs/',
+            f'/admin/labels/designs/{self.design.pk}/',
+            '/admin/labels/calibration/',
+            '/admin/labels/lab/',
+            '/admin/labels/evaluation/',
+            f'/admin/labels/designs/{self.design.pk}/sample.png',
+            f'/labels/design/{self.design.pk}/original.png',
+        ]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_calibration_sheet_and_lab_scan(self):
+        r = self.client.get('/admin/labels/calibration/sheet.pdf')
+        self.assertEqual(r['Content-Type'], 'application/pdf')
+        from labels.models import calibration_code
+
+        code = calibration_code(5.0)
+        enc = embed.encode(LOGO, code, KEY, 5.0)
+        photo = simulate.print_and_photograph(enc, seed=12)
+        self.client.post('/admin/labels/lab/', {'mode': 'decode', 'target': code, 'photos': jpeg_upload(photo)})
+        scan = ScanRecord.objects.get()
+        self.assertEqual((scan.result, scan.lab_correct), (ScanRecord.RESULT_CALIBRATION, True))
+        report = services.calibration_report(self.design)
+        self.assertEqual(next(r for r in report['rows'] if r['strength'] == 5.0)['ok'], 1)
+
+    def test_upload_custom_design(self):
+        buf = io.BytesIO()
+        Image.fromarray(LOGO).resize((400, 400)).save(buf, format='PNG')
+        logo = SimpleUploadedFile('stamp.png', buf.getvalue(), 'image/png')
+        r = self.client.post('/admin/labels/designs/', {'name': 'Studio stamp', 'strength': '5', 'logo': logo})
+        from labels.models import LabelDesign
+
+        design = LabelDesign.objects.get(name='Studio stamp')
+        self.assertRedirects(r, f'/admin/labels/designs/{design.pk}/')
+        self.assertEqual(design.self_test['trials'], 3)
+        self.client.post(f'/admin/labels/designs/{design.pk}/action/', {'action': 'default'})
+        design.refresh_from_db()
+        self.assertTrue(design.is_default)

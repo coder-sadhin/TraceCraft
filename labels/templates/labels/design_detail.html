@@ -1,0 +1,64 @@
+{% extends "panel/base.html" %}
+{% block panel_title %}{{ design.name }}{% endblock %}
+{% block panel %}
+{% include "labels/_admin_tabs.html" with heading=design.name subheading="Original vs. encoded preview, suitability analysis and self-test." %}
+<div class="grid xl:grid-cols-5 gap-6">
+    <div class="xl:col-span-3 card p-6" x-data="{ pos: 50 }">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="font-sans font-semibold text-gray-900">Can you see the difference?</h2>
+            <span class="text-xs text-gray-500">{{ label_mm|floatformat:1 }} mm printed · strength {{ design.strength|floatformat:"-1" }}</span>
+        </div>
+        <div class="relative aspect-square max-w-md mx-auto rounded-3xl overflow-hidden shadow-lg">
+            <img src="{% url 'labels:design_original' design.pk %}" class="absolute inset-0 w-full h-full" alt="Original">
+            <div class="absolute inset-0" :style="`clip-path: inset(0 0 0 ${pos}%)`"><img src="{% url 'labels:design_sample' design.pk %}" class="absolute inset-0 w-full h-full" alt="Encoded"></div>
+            <div class="absolute inset-y-0 w-0.5 bg-white shadow" :style="`left: ${pos}%`"></div>
+            <span class="absolute top-3 left-3 px-2 py-1 rounded-full bg-black/55 text-white text-[11px] font-semibold">Original</span>
+            <span class="absolute top-3 right-3 px-2 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-semibold">Hidden code</span>
+            <input type="range" min="0" max="100" x-model="pos" class="absolute bottom-4 left-6 w-[calc(100%-3rem)] accent-white" aria-label="Compare">
+        </div>
+        <div class="grid grid-cols-2 gap-4 max-w-md mx-auto mt-5">
+            <figure><img src="{% url 'labels:design_sample' design.pk %}?diff=1" class="rounded-2xl w-full" alt=""><figcaption class="text-xs text-center text-gray-500 mt-1">Hidden signal, amplified ×12</figcaption></figure>
+            <div class="rounded-2xl bg-gray-50 p-4 text-sm text-gray-600 flex flex-col justify-center">
+                <p>The signal lives in the <strong>blue-yellow</strong> colour channel as soft 1.35 mm cells. Brightness is untouched, so the eye barely notices it.</p>
+            </div>
+        </div>
+    </div>
+    <div class="xl:col-span-2 space-y-5">
+        <div class="card p-6">
+            <div class="flex items-center justify-between"><h2 class="font-sans font-semibold text-gray-900">Suitability</h2>
+                <span class="badge {% if design.verdict == 'excellent' %}bg-emerald-100 text-emerald-700{% elif design.verdict == 'good' %}bg-amber-100 text-amber-700{% else %}bg-red-100 text-red-700{% endif %}">{{ design.verdict|title }}</span></div>
+            <div class="flex items-end gap-2 mt-3"><span class="font-display text-5xl font-semibold">{{ design.analysis.score|default:"—" }}</span><span class="text-gray-500 mb-1.5">/ 100</span></div>
+            <div class="h-2 rounded-full bg-gray-100 mt-3 overflow-hidden"><div class="h-full gradient-bg" style="width: {{ design.analysis.score|default:0 }}%"></div></div>
+            <dl class="grid grid-cols-3 gap-3 mt-5 text-center text-sm">
+                <div class="rounded-2xl bg-gray-50 p-3"><dt class="text-xs text-gray-500">Features</dt><dd class="font-semibold">{{ design.analysis.keypoints }}</dd></div>
+                <div class="rounded-2xl bg-gray-50 p-3"><dt class="text-xs text-gray-500">Usable area</dt><dd class="font-semibold">{{ design.analysis.usable_area }}%</dd></div>
+                <div class="rounded-2xl bg-gray-50 p-3"><dt class="text-xs text-gray-500">Texture</dt><dd class="font-semibold">{{ design.analysis.texture }}</dd></div>
+            </dl>
+            {% if design.analysis.tips %}<ul class="mt-4 space-y-1.5 text-sm text-amber-800">{% for t in design.analysis.tips %}<li class="flex gap-2"><i class="fas fa-lightbulb mt-1 text-amber-500"></i>{{ t }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+        <div class="card p-6">
+            <h2 class="font-sans font-semibold text-gray-900">Self-test <span class="text-xs font-normal text-gray-500">(simulated print + phone)</span></h2>
+            {% if design.self_test %}
+            <div class="grid grid-cols-2 gap-3 mt-4 text-sm">
+                <div class="rounded-2xl {% if design.self_test.decoded == design.self_test.trials %}bg-emerald-50{% else %}bg-amber-50{% endif %} p-3"><p class="text-xs text-gray-500">Decoded</p><p class="font-semibold text-lg">{{ design.self_test.decoded }} / {{ design.self_test.trials }}</p></div>
+                <div class="rounded-2xl {% if design.self_test.unencoded_zero %}bg-emerald-50{% else %}bg-red-50{% endif %} p-3"><p class="text-xs text-gray-500">Original → zeros</p><p class="font-semibold text-lg">{% if design.self_test.unencoded_zero %}Yes{% else %}No{% endif %}</p></div>
+                <div class="rounded-2xl bg-gray-50 p-3"><p class="text-xs text-gray-500">PSNR</p><p class="font-semibold text-lg">{{ design.self_test.quality.psnr }} dB</p></div>
+                <div class="rounded-2xl bg-gray-50 p-3"><p class="text-xs text-gray-500">SSIM</p><p class="font-semibold text-lg">{{ design.self_test.quality.ssim }}</p></div>
+            </div>
+            {% else %}<p class="text-sm text-gray-500 mt-2">Not run yet.</p>{% endif %}
+        </div>
+        <div class="card p-6 space-y-3">
+            <h2 class="font-sans font-semibold text-gray-900">Actions</h2>
+            <form method="post" action="{% url 'labels:design_action' design.pk %}" class="flex gap-2">{% csrf_token %}<input type="hidden" name="action" value="strength">
+                <input type="number" name="strength" step="0.5" min="1" max="15" value="{{ design.strength }}" class="input py-2"><button class="btn-secondary whitespace-nowrap">Set strength</button></form>
+            <div class="flex flex-wrap gap-2">
+                {% if not design.is_default %}<form method="post" action="{% url 'labels:design_action' design.pk %}">{% csrf_token %}<input type="hidden" name="action" value="default"><button class="btn-primary text-sm"><i class="fas fa-star"></i> Make default</button></form>{% endif %}
+                <form method="post" action="{% url 'labels:design_action' design.pk %}" x-data @submit="$el.querySelector('button').disabled = true">{% csrf_token %}<input type="hidden" name="action" value="retest"><button class="btn-secondary text-sm"><i class="fas fa-rotate"></i> Re-run test</button></form>
+                <form method="post" action="{% url 'labels:design_action' design.pk %}">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button class="btn-secondary text-sm">{% if design.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+                {% if not design.label_total and not design.is_default %}<form method="post" action="{% url 'labels:design_action' design.pk %}" x-data @submit="if(!confirm('Delete this design?')) $event.preventDefault()">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn-secondary text-sm text-red-600"><i class="fas fa-trash"></i></button></form>{% endif %}
+            </div>
+            <a href="{% url 'labels:calibration' %}?design={{ design.pk }}" class="text-sm text-indigo-600 font-semibold hover:underline"><i class="fas fa-sliders mr-1"></i>Calibrate on your printer →</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

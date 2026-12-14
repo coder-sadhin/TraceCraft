@@ -23,12 +23,13 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('action', choices=['encode', 'decode', 'benchmark'])
-        parser.add_argument('args', nargs='*')
+        parser.add_argument('params', nargs='*')
         parser.add_argument('--strength', type=float, default=None)
         parser.add_argument('--n', type=int, default=40)
         parser.add_argument('--severity', type=float, default=1.0)
 
-    def handle(self, action, args, **o):
+    def handle(self, *_, action, params, **o):
+        args = params
         design = services.ensure_default_design()
         logo = services.design_rgb(design)
         key = services.secret_key()

@@ -12,6 +12,10 @@ from labels.watermark.codec import CODE_DIGITS
 User = settings.AUTH_USER_MODEL
 
 
+CALIBRATION_PREFIX = '99'
+CALIBRATION_STRENGTHS = [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
+
+
 def luhn_digit(digits: str) -> str:
     total = 0
     for i, ch in enumerate(reversed(digits)):
@@ -24,27 +28,60 @@ def luhn_digit(digits: str) -> str:
     return str((10 - total % 10) % 10)
 
 
+def calibration_code(strength: float) -> str:
+    """Deterministic code for the calibration label printed at `strength` (e.g. 5.0 -> 99050000000x)."""
+    body = f'{CALIBRATION_PREFIX}{int(round(strength * 10)):03d}000000'
+    return body + luhn_digit(body)
+
+
+def calibration_strength(code: str):
+    for s in CALIBRATION_STRENGTHS:
+        if calibration_code(s) == code:
+            return s
+    return None
+
+
 def luhn_valid(code: str) -> bool:
     return len(code) == CODE_DIGITS and code.isdigit() and luhn_digit(code[:-1]) == code[-1]
 
 
 class LabelDesign(models.Model):
-    """The designated logo that codes are hidden in."""
+    """A designated logo that codes are hidden in (the built-in emblem or an uploaded logo)."""
 
     name = models.CharField(max_length=100)
-    image = models.ImageField(upload_to='labels/designs/')
+    image = models.ImageField(upload_to='labels/designs/')  # always the prepared 512x512 RGB reference
+    source_image = models.ImageField(upload_to='labels/designs/source/', null=True, blank=True)
     strength = models.FloatField(
-        default=5.0, help_text='Hidden signal strength (Cb levels). Higher = more robust, ' 'lower = more invisible.'
+        default=5.0, help_text='Hidden signal strength (Cb levels). Higher = more robust, lower = more invisible.'
     )
     is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    analysis = models.JSONField(default=dict, blank=True)  # suitability: keypoints, usable area, texture, score
+    self_test = models.JSONField(default=dict, blank=True)  # simulated print+photo decode results
     created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-is_default', 'name']
 
     def __str__(self):
         return self.name
 
     @classmethod
     def default(cls):
-        return cls.objects.filter(is_default=True).first() or cls.objects.order_by('pk').first()
+        return (
+            cls.objects.filter(is_default=True, is_active=True).first()
+            or cls.objects.filter(is_active=True).order_by('pk').first()
+            or cls.objects.order_by('pk').first()
+        )
+
+    @property
+    def verdict(self):
+        return self.analysis.get('verdict', 'unknown')
+
+    def make_default(self):
+        LabelDesign.objects.exclude(pk=self.pk).update(is_default=False)
+        self.is_default, self.is_active = True, True
+        self.save(update_fields=['is_default', 'is_active'])
 
 
 class SecurityLabel(models.Model):
@@ -101,6 +138,8 @@ class SecurityLabel(models.Model):
         while True:
             body = str(secrets.randbelow(9 * 10 ** (CODE_DIGITS - 2)) + 10 ** (CODE_DIGITS - 2))
             code = body + luhn_digit(body)
+            if code.startswith(CALIBRATION_PREFIX):  # reserved for printer-calibration labels
+                continue
             if not cls.objects.filter(code=code).exists():
                 return code
 
@@ -111,12 +150,14 @@ class ScanRecord(models.Model):
     RESULT_NOT_GENUINE = 'not_genuine'
     RESULT_UNKNOWN = 'unknown_code'
     RESULT_UNREADABLE = 'unreadable'
+    RESULT_CALIBRATION = 'calibration'
     RESULT_CHOICES = [
         (RESULT_GENUINE, 'Genuine'),
         (RESULT_SUSPICIOUS, 'Suspicious'),
         (RESULT_NOT_GENUINE, 'Not genuine (no hidden code)'),
         (RESULT_UNKNOWN, 'Unknown code'),
         (RESULT_UNREADABLE, 'Unreadable photo'),
+        (RESULT_CALIBRATION, 'Calibration test label'),
     ]
     SOURCE_CHOICES = [('web', 'Verify page'), ('api', 'API'), ('lab', 'Decoder lab')]
 
@@ -125,6 +166,9 @@ class ScanRecord(models.Model):
     image = models.ImageField(upload_to='labels/scans/%Y/%m/')
     result = models.CharField(max_length=20, choices=RESULT_CHOICES)
     decoder_status = models.CharField(max_length=20)  # ok | not_encoded | error
+    error_code = models.CharField(max_length=30, blank=True, default='')
+    photo_count = models.PositiveSmallIntegerField(default=1)
+    design = models.ForeignKey(LabelDesign, null=True, blank=True, on_delete=models.SET_NULL, related_name='scans')
     decoded_code = models.CharField(max_length=CODE_DIGITS, blank=True, default='')
     expected_code = models.CharField(max_length=CODE_DIGITS, blank=True, default='')  # lab tests
     message = models.CharField(max_length=255, blank=True, default='')
@@ -153,3 +197,31 @@ class ScanRecord(models.Model):
         if not self.expected_code:
             return None
         return self.decoded_code == self.expected_code
+
+
+class EvaluationRun(models.Model):
+    """One run of the automated robustness / invisibility evaluation suite."""
+
+    STATUS_CHOICES = [('running', 'Running'), ('done', 'Done'), ('failed', 'Failed')]
+
+    design = models.ForeignKey(LabelDesign, null=True, on_delete=models.SET_NULL, related_name='evaluations')
+    samples = models.PositiveSmallIntegerField(default=6)
+    strength = models.FloatField(default=5.0)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='running')
+    progress = models.PositiveSmallIntegerField(default=0)  # 0..100
+    current_step = models.CharField(max_length=120, blank=True, default='')
+    results = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True, default='')
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-started_at']
+
+    def __str__(self):
+        return f'Evaluation {self.started_at:%Y-%m-%d %H:%M} ({self.status})'
+
+    @property
+    def duration(self):
+        end = self.finished_at or timezone.now()
+        return int((end - self.started_at).total_seconds())
