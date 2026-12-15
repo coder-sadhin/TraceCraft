@@ -165,6 +165,7 @@ package-lock.json
 
 # Local development settings
 local.py
+!blockchain/backends/local.py
 production.py
 staging.py
 
