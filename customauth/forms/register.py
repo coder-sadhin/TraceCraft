@@ -3,11 +3,7 @@ from django.contrib.auth.password_validation import validate_password
 
 from customauth.models import User
 
-INPUT_CLASSES = (
-    'mt-1 w-full px-4 py-2 rounded-md bg-white border border-gray-300 '
-    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 '
-    'text-gray-900 placeholder-gray-400'
-)
+INPUT_CLASSES = 'input pl-11 py-3'
 
 
 class RegisterForm(forms.Form):
@@ -20,7 +16,8 @@ class RegisterForm(forms.Form):
             attrs={
                 'class': INPUT_CLASSES,
                 'name': 'name',
-                'placeholder': 'Name',
+                'placeholder': 'e.g. Hana Kim',
+                'autocomplete': 'name',
                 'autofocus': True,
             }
         ),
@@ -35,6 +32,7 @@ class RegisterForm(forms.Form):
                 'class': INPUT_CLASSES,
                 'name': 'username',
                 'placeholder': 'your_shop_name',
+                'autocomplete': 'username',
             }
         ),
     )
@@ -46,28 +44,31 @@ class RegisterForm(forms.Form):
                 'class': INPUT_CLASSES,
                 'name': 'email',
                 'placeholder': 'you@example.com',
+                'autocomplete': 'email',
             }
         ),
     )
     password = forms.CharField(
         label="Password",
-        max_length=30,
+        max_length=128,
         widget=forms.PasswordInput(
             attrs={
                 'class': INPUT_CLASSES,
                 'name': 'password',
-                'placeholder': '**********',
+                'placeholder': 'At least 8 characters',
+                'autocomplete': 'new-password',
             }
         ),
     )
     confirm_password = forms.CharField(
         label="Confirm Password",
-        max_length=30,
+        max_length=128,
         widget=forms.PasswordInput(
             attrs={
                 'class': INPUT_CLASSES,
                 'name': 'confirm_password',
-                'placeholder': '**********',
+                'placeholder': 'Type it again',
+                'autocomplete': 'new-password',
             }
         ),
     )

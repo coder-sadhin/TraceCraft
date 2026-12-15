@@ -1,54 +1,42 @@
-{% extends "base/base.html" %}
-{% load static %}
-
-{% block title %}Register – {{ SITE_NAME }}{% endblock title %}
-{% block extra_meta %}
-<meta name="description" content="Create your {{ SITE_NAME }} account." />
-{% endblock extra_meta %}
-
-{% block main %}
-<div class="min-h-[70vh] flex items-center justify-center bg-gray-50 px-4 py-12">
-  <div class="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl shadow-gray-200/60 border border-gray-100">
-    <div class="flex justify-center mb-4">
-      <img src="{% static 'logo/icon.svg' %}" alt="" class="w-10 h-10" />
+{% extends "customauth/_auth_layout.html" %}
+{% block title %}Create an account — {{ SITE_NAME }}{% endblock %}
+{% block auth_icon %}fa-user-plus{% endblock %}
+{% block auth_eyebrow %}Join free{% endblock %}
+{% block auth_title %}Create your account{% endblock %}
+{% block auth_lead %}<p class="text-sm text-gray-600 mt-4">One account to <strong class="text-gray-900">buy and sell</strong> — collect pieces, list your own work and print security labels.</p>{% endblock %}
+{% block side_title %}Join potters and collectors who can prove every piece.{% endblock %}
+{% block auth_form %}
+<form method="post" class="space-y-5" novalidate
+      x-data="{ busy: false, pw: '', pw2: '',
+                get score() { let s = 0; const p = this.pw; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++; return Math.min(s, 4); },
+                get label() { return ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][this.score]; } }"
+      @submit="busy = true" @input="if ($event.target.name === 'password') pw = $event.target.value; if ($event.target.name === 'confirm_password') pw2 = $event.target.value">
+    {% csrf_token %}
+    <div class="grid sm:grid-cols-2 gap-5">
+        {% include "customauth/_field.html" with f=form.name icon="fa-user" %}
+        {% include "customauth/_field.html" with f=form.username icon="fa-at" help="Shown on your shop page: /users/your_name/" %}
     </div>
-    <h2 class="text-xl font-semibold text-center text-gray-900 mb-6">Create Your Account</h2>
-
-    <form method="POST" class="space-y-5">
-      {% csrf_token %}
-      <div>
-        <label for="{{ form.name.id_for_label }}" class="block text-sm text-gray-700">Full name</label>
-        {{ form.name }}
-      </div>
-      <div>
-        <label for="{{ form.username.id_for_label }}" class="block text-sm text-gray-700">Username <span class="text-gray-400">(shown on your shop page)</span></label>
-        {{ form.username }}
-        {% for e in form.username.errors %}<p class="text-xs text-red-600 mt-1">{{ e }}</p>{% endfor %}
-      </div>
-      <div>
-        <label for="{{ form.email.id_for_label }}" class="block text-sm text-gray-700">Email</label>
-        {{ form.email }}
-      </div>
-
-      <div>
-        <label for="{{ form.password.id_for_label }}" class="block text-sm text-gray-700">Password</label>
-        {{ form.password }}
-      </div>
-
-      <div>
-        <label for="{{ form.confirm_password.id_for_label }}" class="block text-sm text-gray-700">Confirm Password</label>
-        {{ form.confirm_password }}
-      </div>
-
-      <button type="submit"
-        class="w-full bg-indigo-600 text-white font-semibold py-2 rounded-md hover:bg-indigo-700 active:scale-95 transition transform duration-200">
-        Register
-      </button>
-    </form>
-    <p class="mt-6 text-sm text-center text-gray-500">
-      Already have an account?
-      <a href="{% url 'customauth:login' %}" class="text-indigo-600 hover:underline">Log in here</a>
-    </p>
-  </div>
-</div>
-{% endblock main %}
+    {% include "customauth/_field.html" with f=form.email icon="fa-envelope" help="We'll send a confirmation link." %}
+    <div>
+        {% include "customauth/_field.html" with f=form.password icon="fa-key" password=1 %}
+        <div class="mt-2" x-show="pw.length" x-cloak>
+            <div class="grid grid-cols-4 gap-1.5" aria-hidden="true">
+                <template x-for="i in 4"><span class="h-1.5 rounded-full transition-colors" :class="i <= score ? ['bg-red-400','bg-red-400','bg-amber-400','bg-emerald-500','bg-emerald-600'][score] : 'bg-gray-200'"></span></template>
+            </div>
+            <p class="text-xs mt-1.5" :class="score >= 3 ? 'text-emerald-700' : 'text-gray-500'" aria-live="polite">Password strength: <strong x-text="label"></strong> · use 8+ characters, mixing words, numbers and symbols.</p>
+        </div>
+    </div>
+    <div>
+        {% include "customauth/_field.html" with f=form.confirm_password icon="fa-check-double" password=1 %}
+        <p class="text-xs mt-1.5" x-show="pw2.length" x-cloak :class="pw2 === pw ? 'text-emerald-700' : 'text-red-600'">
+            <i class="fas" :class="pw2 === pw ? 'fa-check' : 'fa-xmark'"></i> <span x-text="pw2 === pw ? 'Passwords match' : 'Passwords do not match yet'"></span>
+        </p>
+    </div>
+    <button type="submit" class="btn-primary w-full py-3.5 text-base" :disabled="busy" :class="busy && 'opacity-70 cursor-wait'">
+        <span x-show="!busy">Create account <i class="fas fa-arrow-right text-sm"></i></span>
+        <span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Creating your account…</span>
+    </button>
+    <p class="text-xs text-gray-500 text-center">By creating an account you agree to sell only your own work and to the fair-use rules for security labels.</p>
+</form>
+{% endblock %}
+{% block auth_footer %}Already have an account? <a href="{% url 'customauth:login' %}" class="font-semibold text-indigo-600 hover:underline">Sign in</a>{% endblock %}

@@ -66,6 +66,12 @@
 @layer base {
     h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
     ::selection { background: #edc3ab; }
+    input[type=file] { max-width: 100%; font-size: 0.875rem; color: #57514c; }
+    input[type=file]::file-selector-button { margin-right: .75rem; padding: .5rem 1rem; border: 1px solid #e8e3dc; border-radius: 9999px; background: #fff; font-weight: 600; color: #2a2522; cursor: pointer; transition: background .15s; }
+    input[type=file]::file-selector-button:hover { background: #f4f1ec; }
+    :focus-visible { outline: 2px solid #c25e3a; outline-offset: 2px; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .animate-floaty, .animate-scan { animation: none; } }
 }
 
 @layer components {
@@ -87,8 +93,14 @@
     .form-label { @apply block text-sm font-medium text-gray-700 mb-1; }
     .form-error { @apply mt-1 text-sm text-red-600; }
     .badge { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold; }
-    .input { @apply w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition; }
+    .input { @apply w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .has-error .input { @apply border-red-400 bg-red-50/40 focus:ring-red-400; }
+    .pw .input { padding-right: 3rem; }
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .fade-x { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%); }
+    @media (min-width: 1024px) { .fade-x { -webkit-mask-image: none; mask-image: none; } }
     .grain { background-image: radial-gradient(rgba(0,0,0,.035) 1px, transparent 1px); background-size: 4px 4px; }
 }
 

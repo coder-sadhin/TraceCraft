@@ -1,0 +1,139 @@
+{% extends "base/base.html" %}
+{% block title %}Technology — {{ SITE_NAME }}{% endblock %}
+{% block extra_meta %}<meta name="description" content="How {{ SITE_NAME }} hides a 12-digit code invisibly in a printed label, reads it from a phone photo, certifies product photos and records ownership on a blockchain.">{% endblock %}
+{% block content %}
+{% include "marketplace/pages/_hero.html" with eyebrow="Technology" title="How the <em class='not-italic text-indigo-600'>invisible code</em> works" lead="Plain-language explanations of the three technologies behind TraceCraft — with the real numbers. No GPU, no special printer, no special camera." %}
+
+<!-- TOC -->
+<nav class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6 relative z-10" aria-label="On this page">
+    <div class="card p-2 no-scrollbar fade-x flex gap-1 overflow-x-auto text-sm font-medium">
+        <a href="#label" class="shrink-0 px-4 py-2 rounded-full hover:bg-gray-100">1 · Security label</a>
+        <a href="#decoder" class="shrink-0 px-4 py-2 rounded-full hover:bg-gray-100">2 · Decoder</a>
+        <a href="#photos" class="shrink-0 px-4 py-2 rounded-full hover:bg-gray-100">3 · Certified photos</a>
+        <a href="#ledger" class="shrink-0 px-4 py-2 rounded-full hover:bg-gray-100">4 · Blockchain</a>
+        <a href="#numbers" class="shrink-0 px-4 py-2 rounded-full hover:bg-gray-100">5 · Results</a>
+    </div>
+</nav>
+
+<!-- 1 LABEL -->
+<section id="label" class="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 grid lg:grid-cols-2 gap-12 items-center">
+    <div>
+        <p class="eyebrow">1 · The security label</p>
+        <h2 class="text-3xl sm:text-4xl font-semibold text-gray-900 mt-2">A code hidden in colour</h2>
+        <p class="text-gray-600 mt-4 leading-relaxed">The 12-digit code becomes a grid of 32 × 32 tiny cells. Each cell nudges the emblem's colour a little towards blue or towards yellow — changes the eye ignores, but a camera can measure. Brightness, which the eye is most sensitive to, is left alone.</p>
+        <ol class="mt-8 space-y-4">
+            <li class="flex gap-4"><span class="w-8 h-8 shrink-0 rounded-full ink-bg text-white text-sm font-semibold flex items-center justify-center">1</span><div><p class="font-semibold text-gray-900">12 digits → 40 bits</p><p class="text-sm text-gray-600">The code is a number up to 999 999 999 999, which fits in 40 bits.</p></div></li>
+            <li class="flex gap-4"><span class="w-8 h-8 shrink-0 rounded-full ink-bg text-white text-sm font-semibold flex items-center justify-center">2</span><div><p class="font-semibold text-gray-900">+ checksum + repair data = 120 bits</p><p class="text-sm text-gray-600">A CRC-16 checksum catches wrong reads; Reed-Solomon error correction repairs up to 4 damaged bytes.</p></div></li>
+            <li class="flex gap-4"><span class="w-8 h-8 shrink-0 rounded-full ink-bg text-white text-sm font-semibold flex items-center justify-center">3</span><div><p class="font-semibold text-gray-900">Scrambled with a secret key</p><p class="text-sm text-gray-600">Bits are mixed and spread over the whole label, so a scratch or glare spot only costs a few cells — and nobody without the key can make a valid code.</p></div></li>
+            <li class="flex gap-4"><span class="w-8 h-8 shrink-0 rounded-full ink-bg text-white text-sm font-semibold flex items-center justify-center">4</span><div><p class="font-semibold text-gray-900">Masked by the picture</p><p class="text-sm text-gray-600">Stronger where the emblem is busy, weaker on flat colour, so it stays invisible. Strength now: <strong>{{ design.strength }}</strong>.</p></div></li>
+        </ol>
+    </div>
+    <div x-data="{ v: 'encoded' }">
+        <div class="card p-3 sm:p-4">
+            <div class="relative aspect-square rounded-2xl overflow-hidden bg-gray-100">
+                <img src="{% url 'main:sample_label' %}?original=1" alt="Original emblem" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-300" :class="v === 'original' ? 'opacity-100' : 'opacity-0'">
+                <img src="{% url 'main:sample_label' %}" alt="Emblem with a hidden code" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-300" :class="v === 'encoded' ? 'opacity-100' : 'opacity-0'">
+                <img src="{% url 'main:sample_label' %}?reveal=1" alt="The hidden signal magnified 12 times" loading="lazy" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-300" :class="v === 'reveal' ? 'opacity-100' : 'opacity-0'">
+            </div>
+            <div class="grid grid-cols-3 gap-1 mt-3 p-1 rounded-full bg-gray-100 text-xs sm:text-sm font-semibold" role="tablist">
+                <button type="button" role="tab" @click="v = 'original'" :class="v === 'original' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="py-2 rounded-full transition">Original</button>
+                <button type="button" role="tab" @click="v = 'encoded'" :class="v === 'encoded' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="py-2 rounded-full transition">With code</button>
+                <button type="button" role="tab" @click="v = 'reveal'" :class="v === 'reveal' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="py-2 rounded-full transition">Signal ×12</button>
+            </div>
+        </div>
+        <p class="text-xs text-gray-500 mt-3 text-center">Switch between the versions. “Original” and “With code” look identical; “Signal ×12” shows what was added.</p>
+    </div>
+</section>
+
+<!-- 2 DECODER -->
+<section id="decoder" class="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24">
+    <div class="ink-bg text-white rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-12">
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-300">2 · The decoder</p>
+        <h2 class="text-3xl sm:text-4xl font-semibold mt-2">From a phone photo to a verdict in ~1 second</h2>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-10 text-sm">
+            <div class="rounded-3xl bg-white/5 p-5"><i class="fas fa-crosshairs text-indigo-300 text-xl"></i><p class="font-semibold mt-3">Find the emblem</p><p class="text-gray-400 mt-1">Feature matching locates the logo anywhere in the photo, at any angle.</p></div>
+            <div class="rounded-3xl bg-white/5 p-5"><i class="fas fa-vector-square text-indigo-300 text-xl"></i><p class="font-semibold mt-3">Straighten it</p><p class="text-gray-400 mt-1">Perspective is removed and refined to sub-pixel accuracy.</p></div>
+            <div class="rounded-3xl bg-white/5 p-5"><i class="fas fa-swatchbook text-indigo-300 text-xl"></i><p class="font-semibold mt-3">Undo the printer</p><p class="text-gray-400 mt-1">Colours are compared with the clean design to cancel ink, paper and light.</p></div>
+            <div class="rounded-3xl bg-white/5 p-5"><i class="fas fa-table-cells text-indigo-300 text-xl"></i><p class="font-semibold mt-3">Read 1 024 cells</p><p class="text-gray-400 mt-1">Each cell votes blue or yellow; unsure cells are marked and repaired.</p></div>
+            <div class="rounded-3xl bg-white/5 p-5"><i class="fas fa-circle-check text-emerald-300 text-xl"></i><p class="font-semibold mt-3">Check the records</p><p class="text-gray-400 mt-1">Code issued? For this piece? Owner matches the chain? Revoked?</p></div>
+        </div>
+        <div class="grid md:grid-cols-3 gap-3 mt-6 text-sm">
+            <div class="rounded-3xl border border-white/10 p-5"><p class="font-semibold text-white"><i class="fas fa-layer-group text-indigo-300 mr-1"></i> Up to 3 photos</p><p class="text-gray-400 mt-1">Several photos of the same label are fused for a stronger read.</p></div>
+            <div class="rounded-3xl border border-white/10 p-5"><p class="font-semibold text-white"><i class="fas fa-ban text-indigo-300 mr-1"></i> No code → 000000000000</p><p class="text-gray-400 mt-1">A plain copy of the logo is clearly reported as not genuine.</p></div>
+            <div class="rounded-3xl border border-white/10 p-5"><p class="font-semibold text-white"><i class="fas fa-lightbulb text-indigo-300 mr-1"></i> Helpful errors</p><p class="text-gray-400 mt-1">Too small, blurry, dark or bright? You get a tip, not a wrong answer.</p></div>
+        </div>
+    </div>
+</section>
+
+<!-- 3 PHOTOS -->
+<section id="photos" class="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 grid lg:grid-cols-2 gap-12 items-start">
+    <div>
+        <p class="eyebrow">3 · Certified product photos</p>
+        <h2 class="text-3xl sm:text-4xl font-semibold text-gray-900 mt-2">Every photo knows where it came from</h2>
+        <p class="text-gray-600 mt-4 leading-relaxed">The same idea, applied to listing photos. The copy shown on the website and every personal download carry their own invisible certificate (a code starting with <code class="mono">98</code>). The seller's original file is never changed.</p>
+        <p class="text-gray-600 mt-3 leading-relaxed">When someone uploads a photo to check, we search all listing photos, line the image up with the official one, highlight any edited areas and read the certificate — even if the photo was resized, cropped, screenshotted or sent through social media.</p>
+        <a href="{% url 'labels:verify_image' %}" class="btn-primary mt-7"><i class="fas fa-image"></i> Try it with a photo</a>
+    </div>
+    <div class="card p-6 sm:p-8">
+        <p class="font-semibold text-gray-900">What a check looks at</p>
+        <ul class="mt-5 space-y-4 text-sm">
+            <li class="flex gap-3"><span class="w-8 h-8 shrink-0 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas fa-magnifying-glass"></i></span><div><p class="font-semibold">Which listing?</p><p class="text-gray-600">Shape and colour matching across {{ stats.photos }} certified photos.</p></div></li>
+            <li class="flex gap-3"><span class="w-8 h-8 shrink-0 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas fa-certificate"></i></span><div><p class="font-semibold">Which copy?</p><p class="text-gray-600">The certificate tells the website copy from a personal download — and who downloaded it.</p></div></li>
+            <li class="flex gap-3"><span class="w-8 h-8 shrink-0 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas fa-pen-ruler"></i></span><div><p class="font-semibold">Was it edited?</p><p class="text-gray-600">Differences far above normal compression noise are shown as red areas.</p></div></li>
+            <li class="flex gap-3"><span class="w-8 h-8 shrink-0 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><i class="fas fa-user-shield"></i></span><div><p class="font-semibold">Privacy</p><p class="text-gray-600">Who downloaded a copy is only shown to the potter, the owner and admins.</p></div></li>
+        </ul>
+    </div>
+</section>
+
+<!-- 4 LEDGER -->
+<section id="ledger" class="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 grid lg:grid-cols-2 gap-12 items-center">
+    <div class="lg:order-2">
+        <p class="eyebrow">4 · The blockchain</p>
+        <h2 class="text-3xl sm:text-4xl font-semibold text-gray-900 mt-2">A history nobody can rewrite</h2>
+        <p class="text-gray-600 mt-4 leading-relaxed">Three kinds of events are recorded: a piece is <strong>minted</strong> when approved, <strong>transferred</strong> when sold, and a security label's fingerprint is <strong>anchored</strong> when issued. Each block stores the hash of the block before it, so changing any old record breaks every block after it.</p>
+        <div class="grid sm:grid-cols-2 gap-3 mt-6 text-sm">
+            <div class="card p-4"><p class="font-semibold"><i class="fas fa-database text-indigo-600 mr-1"></i> Local ledger</p><p class="text-gray-600 mt-1">Built in, zero setup, SHA-256 hash chain. The default.</p></div>
+            <div class="card p-4"><p class="font-semibold"><i class="fab fa-ethereum text-indigo-600 mr-1"></i> Ethereum</p><p class="text-gray-600 mt-1">A real smart contract on a Ganache node — one switch in the admin.</p></div>
+        </div>
+        <p class="text-sm text-gray-500 mt-5">Now running: <strong class="text-gray-900">{{ stats.chain.mode_label }}</strong> · {{ stats.chain.minted }} minted · {{ stats.chain.transfers }} transfers</p>
+    </div>
+    <div class="lg:order-1 min-w-0">
+        <div class="rounded-3xl bg-gray-900 text-gray-100 p-5 sm:p-6 shadow-xl overflow-x-auto">
+            <div class="flex items-center justify-between text-xs text-gray-400 mb-4"><span><i class="fas fa-cube mr-1"></i> {% if ledger_block %}Real block from this ledger{% else %}Example block{% endif %}</span><span class="flex gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400/70"></span><span class="w-2.5 h-2.5 rounded-full bg-amber-400/70"></span><span class="w-2.5 h-2.5 rounded-full bg-emerald-400/70"></span></span></div>
+<pre class="mono text-[12px] sm:text-[13px] leading-relaxed whitespace-pre">{% if ledger_block %}{
+  <span class="text-purple-300">"index"</span>: {{ ledger_block.index }},
+  <span class="text-purple-300">"action"</span>: <span class="text-emerald-300">"{{ ledger_block.action }}"</span>,
+  <span class="text-purple-300">"timestamp"</span>: <span class="text-emerald-300">"{{ ledger_block.timestamp|truncatechars:20 }}"</span>,
+  <span class="text-purple-300">"payload"</span>: {% for k, v in ledger_block.payload.items %}{% if forloop.first %}{
+{% endif %}    <span class="text-purple-300">"{{ k }}"</span>: <span class="text-emerald-300">"{{ v|stringformat:'s'|truncatechars:24 }}"</span>{% if not forloop.last %},{% endif %}
+{% if forloop.last %}  }{% endif %}{% empty %}{}{% endfor %},
+  <span class="text-purple-300">"previous_hash"</span>: <span class="text-amber-300">"{{ ledger_block.previous_hash|truncatechars:22 }}"</span>,
+  <span class="text-purple-300">"block_hash"</span>: <span class="text-amber-300">"{{ ledger_block.block_hash|truncatechars:22 }}"</span>
+}{% else %}{
+  <span class="text-purple-300">"index"</span>: 19,
+  <span class="text-purple-300">"action"</span>: <span class="text-emerald-300">"transfer"</span>,
+  <span class="text-purple-300">"payload"</span>: { <span class="text-purple-300">"product"</span>: <span class="text-emerald-300">"TC-2026-1010"</span> },
+  <span class="text-purple-300">"previous_hash"</span>: <span class="text-amber-300">"0x9c1e…"</span>,
+  <span class="text-purple-300">"block_hash"</span>: <span class="text-amber-300">"0x4fa2…"</span>
+}{% endif %}</pre>
+        </div>
+    </div>
+</section>
+
+<!-- 5 NUMBERS -->
+<section id="numbers" class="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24">
+    <div class="text-center max-w-2xl mx-auto mb-10"><p class="eyebrow">5 · Measured results</p><h2 class="text-3xl sm:text-4xl font-semibold text-gray-900 mt-2">Tested, not promised</h2><p class="text-gray-600 mt-3">Simulated print → paper → phone photos with tilt, blur, glare, noise and JPEG, plus real-world photo copies.</p></div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-emerald-700">100%</p><p class="text-sm text-gray-600 mt-1">labels decoded correctly</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-gray-900">0</p><p class="text-sm text-gray-600 mt-1">wrong codes accepted</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-gray-900">41 dB</p><p class="text-sm text-gray-600 mt-1">label PSNR (invisible)</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-gray-900">4.33 cm</p><p class="text-sm text-gray-600 mt-1">512 px at 300 DPI</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-emerald-700">8 / 8</p><p class="text-sm text-gray-600 mt-1">photo copies recognised (resize, crop, screenshot, social)</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-emerald-700">8 / 8</p><p class="text-sm text-gray-600 mt-1">edited photos detected</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-gray-900">48 dB</p><p class="text-sm text-gray-600 mt-1">photo PSNR (invisible)</p></div>
+        <div class="card p-6 text-center"><p class="font-display text-4xl font-semibold text-gray-900">CPU</p><p class="text-sm text-gray-600 mt-1">no GPU needed, ~1 s per check</p></div>
+    </div>
+</section>
+
+{% include "marketplace/pages/_cta.html" %}
+{% endblock %}

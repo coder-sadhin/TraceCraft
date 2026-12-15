@@ -256,6 +256,12 @@ def verify(request):
     return render(request, 'labels/verify.html', {'max_photos': services.MAX_PHOTOS})
 
 
+def _photo_checks(scan):
+    """Per-photo quality rows; older or failed scans may store only a photo count."""
+    photos = scan.details.get('photos') if isinstance(scan.details, dict) else None
+    return [p for p in photos if isinstance(p, dict)] if isinstance(photos, list) else []
+
+
 def verify_result(request, scan_id):
     scan = get_object_or_404(
         ScanRecord.objects.select_related('label__product__creator__profile', 'label__product__category'), pk=scan_id
@@ -269,7 +275,7 @@ def verify_result(request, scan_id):
     error_title = ERRORS.get(scan.error_code, ('', ''))[0] if scan.error_code else ''
     return render(request, 'labels/verify_result.html', {
         'scan': scan, 'product': product, 'trace': trace, 'error_title': error_title,
-        'photo_checks': scan.details.get('photos', []) if isinstance(scan.details, dict) else [],
+        'photo_checks': _photo_checks(scan),
     })  # fmt: skip
 
 

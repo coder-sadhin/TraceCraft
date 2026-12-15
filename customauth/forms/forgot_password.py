@@ -1,11 +1,7 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 
-INPUT_CLASSES = (
-    'mt-1 w-full px-4 py-2 rounded-md bg-white border border-gray-300 '
-    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 '
-    'text-gray-900 placeholder-gray-400'
-)
+INPUT_CLASSES = 'input pl-11 py-3'
 
 
 class ForgotPasswordForm(forms.Form):
@@ -19,6 +15,7 @@ class ForgotPasswordForm(forms.Form):
                 'class': INPUT_CLASSES,
                 'name': 'email',
                 'placeholder': 'you@example.com',
+                'autocomplete': 'email',
                 'autofocus': True,
             }
         ),
@@ -30,23 +27,25 @@ class SetPasswordForm(forms.Form):
 
     password = forms.CharField(
         label="New Password",
-        max_length=30,
+        max_length=128,
         widget=forms.PasswordInput(
             attrs={
                 'class': INPUT_CLASSES,
                 'name': 'password',
-                'placeholder': '**********',
+                'placeholder': 'At least 8 characters',
+                'autocomplete': 'new-password',
             }
         ),
     )
     confirm_password = forms.CharField(
         label="Confirm New Password",
-        max_length=30,
+        max_length=128,
         widget=forms.PasswordInput(
             attrs={
                 'class': INPUT_CLASSES,
                 'name': 'confirm_password',
-                'placeholder': '**********',
+                'placeholder': 'Type it again',
+                'autocomplete': 'new-password',
             }
         ),
     )

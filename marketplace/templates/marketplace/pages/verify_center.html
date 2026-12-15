@@ -1,0 +1,60 @@
+{% extends "base/base.html" %}
+{% block title %}Verify center — {{ SITE_NAME }}{% endblock %}
+{% block extra_meta %}<meta name="description" content="Check a TraceCraft security label, a product photo, or the ownership history of any piece — free, no account needed.">{% endblock %}
+{% block content %}
+<section class="ink-bg text-white relative overflow-hidden">
+    <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-indigo-500/20 blur-3xl" aria-hidden="true"></div>
+    <div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-28 sm:pt-20 sm:pb-32 text-center">
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-300">Verify center</p>
+        <h1 class="text-4xl sm:text-5xl lg:text-6xl font-semibold mt-3 leading-[1.05]">What do you want to check?</h1>
+        <p class="text-gray-300 mt-5 max-w-2xl mx-auto text-base sm:text-lg">Free for everyone, no account needed. Pick what you have in front of you.</p>
+    </div>
+</section>
+
+<section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 relative z-10 grid md:grid-cols-3 gap-4 sm:gap-5">
+    <a href="{% url 'labels:verify' %}" class="card p-6 sm:p-7 hover-lift flex flex-col group">
+        <span class="w-14 h-14 rounded-2xl gradient-bg text-white flex items-center justify-center text-2xl shadow-lg"><i class="fas fa-camera"></i></span>
+        <h2 class="font-sans text-xl font-semibold text-gray-900 mt-5">A physical piece</h2>
+        <p class="text-sm text-gray-600 mt-2 flex-1">Photograph the small TraceCraft label on the piece or its box. We read the hidden code and check it against the records.</p>
+        <p class="text-xs text-gray-500 mt-4"><i class="fas fa-chart-simple mr-1"></i>{{ stats.labels }} active labels · {{ stats.scans }} scans</p>
+        <span class="mt-5 inline-flex items-center gap-2 font-semibold text-indigo-600">Check a label <i class="fas fa-arrow-right text-xs group-hover:translate-x-1 transition"></i></span>
+    </a>
+    <a href="{% url 'labels:verify_image' %}" class="card p-6 sm:p-7 hover-lift flex flex-col group">
+        <span class="w-14 h-14 rounded-2xl bg-purple-600 text-white flex items-center justify-center text-2xl shadow-lg"><i class="fas fa-image"></i></span>
+        <h2 class="font-sans text-xl font-semibold text-gray-900 mt-5">A product photo</h2>
+        <p class="text-sm text-gray-600 mt-2 flex-1">Found one of our photos in an ad, a chat or another website? Upload it to see where it came from and whether it was edited.</p>
+        <p class="text-xs text-gray-500 mt-4"><i class="fas fa-chart-simple mr-1"></i>{{ stats.photos }} certified photos · {{ stats.photo_checks }} checks</p>
+        <span class="mt-5 inline-flex items-center gap-2 font-semibold text-indigo-600">Check a photo <i class="fas fa-arrow-right text-xs group-hover:translate-x-1 transition"></i></span>
+    </a>
+    <div id="lookup" class="card p-6 sm:p-7 flex flex-col scroll-mt-24">
+        <span class="w-14 h-14 rounded-2xl ink-bg text-white flex items-center justify-center text-2xl shadow-lg"><i class="fas fa-hashtag"></i></span>
+        <h2 class="font-sans text-xl font-semibold text-gray-900 mt-5">A piece code</h2>
+        <p class="text-sm text-gray-600 mt-2">Every piece has a code like <code class="mono text-gray-900">TC-2026-1010</code>. Open its full ownership history.</p>
+        <form method="get" class="mt-4 flex-1 flex flex-col justify-end gap-2">
+            <label for="code" class="sr-only">Piece code</label>
+            <input id="code" name="code" required maxlength="40" autocomplete="off" placeholder="TC-2026-…" class="input mono uppercase">
+            <button class="btn-dark w-full"><i class="fas fa-clock-rotate-left"></i> Show history</button>
+        </form>
+        {% if examples %}<p class="text-xs text-gray-500 mt-3">Try: {% for c in examples %}<a href="?code={{ c }}" class="mono underline hover:text-gray-900">{{ c }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    </div>
+</section>
+
+<section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20">
+    <div class="grid lg:grid-cols-5 gap-8 items-start">
+        <div class="lg:col-span-2">
+            <p class="eyebrow">Good to know</p>
+            <h2 class="text-3xl font-semibold text-gray-900 mt-2">Tips for a reliable check</h2>
+            <p class="text-gray-600 mt-3">Most failed checks are photo problems, not fakes. A few seconds of care give a clear answer.</p>
+            <a href="{% url 'main:faq' %}" class="btn-secondary mt-6">Read the FAQ</a>
+        </div>
+        <div class="lg:col-span-3 grid sm:grid-cols-2 gap-3">
+            <div class="card p-5"><p class="font-semibold"><i class="fas fa-expand text-indigo-600 mr-2"></i>Fill the frame</p><p class="text-sm text-gray-600 mt-1">The label should cover most of the photo.</p></div>
+            <div class="card p-5"><p class="font-semibold"><i class="far fa-sun text-indigo-600 mr-2"></i>Good light</p><p class="text-sm text-gray-600 mt-1">Daylight or a bright lamp; avoid glare on glossy paper.</p></div>
+            <div class="card p-5"><p class="font-semibold"><i class="fas fa-hand text-indigo-600 mr-2"></i>Hold steady</p><p class="text-sm text-gray-600 mt-1">Tap to focus. Blurry photos are rejected with a tip.</p></div>
+            <div class="card p-5"><p class="font-semibold"><i class="far fa-images text-indigo-600 mr-2"></i>Add more photos</p><p class="text-sm text-gray-600 mt-1">Up to 3 photos of one label are combined.</p></div>
+            <div class="card p-5"><p class="font-semibold"><i class="fas fa-file-image text-indigo-600 mr-2"></i>Original files</p><p class="text-sm text-gray-600 mt-1">For photo checks, the largest copy you have works best.</p></div>
+            <div class="card p-5"><p class="font-semibold"><i class="fas fa-store text-indigo-600 mr-2"></i>Buy officially</p><p class="text-sm text-gray-600 mt-1">Ownership only moves through a TraceCraft order.</p></div>
+        </div>
+    </div>
+</section>
+{% endblock %}

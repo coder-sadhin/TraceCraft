@@ -5,7 +5,7 @@
 <a href="{% url 'panel:blockchain' %}" class="text-sm text-gray-500 hover:text-indigo-600"><i class="fas fa-arrow-left mr-1"></i> Blockchain</a>
 <div class="flex flex-wrap items-center justify-between gap-4 mt-2 mb-6">
     <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-cubes text-emerald-500 mr-2"></i>Local ledger explorer</h1>
-    <form method="get" class="flex gap-2"><input name="q" value="{{ q }}" placeholder="Tx hash, block hash or product code" class="input py-2 w-80"><button class="btn-primary py-2">Search</button></form>
+    <form method="get" class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto"><input name="q" value="{{ q }}" placeholder="Tx hash, block hash or product code" aria-label="Search the ledger" class="input py-2 w-full sm:w-80"><button class="btn-primary py-2">Search</button></form>
 </div>
 {% if config.mode != 'local' %}<p class="mb-4 text-sm text-amber-700 bg-amber-50 rounded-lg p-3"><i class="fas fa-info-circle mr-1"></i>The active network is Ethereum. This page shows the built-in local ledger; Ethereum transactions are listed on the Blockchain page.</p>{% endif %}
 <div class="space-y-3">

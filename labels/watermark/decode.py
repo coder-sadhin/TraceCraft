@@ -216,7 +216,7 @@ def decode_images(photos, references: dict, key) -> DecodeResult:
             failures.append(exc.error_code)
     if not located:
         code = 'IMAGE_TOO_SMALL' if failures and all(f == 'IMAGE_TOO_SMALL' for f in failures) else 'LOGO_NOT_FOUND'
-        return error(code, photos_used=0, details={'photos': len(photos)})
+        return error(code, photos_used=0, details={'photo_count': len(photos)})
 
     # keep the photos that show the most common design (by inliers)
     totals = {}

@@ -1,9 +1,39 @@
 from django.conf import settings
+from django.urls import reverse
+
+
+def _nav():
+    return {
+        'nav_learn': [
+            (reverse('main:process'), 'fa-route', 'The process', 'From the kiln to a collector, step by step'),
+            (reverse('main:features'), 'fa-layer-group', 'Features', 'Everything TraceCraft does for you'),
+            (
+                reverse('main:authenticity'),
+                'fa-shield-halved',
+                'Two locks of trust',
+                'Security label + blockchain record',
+            ),
+            (reverse('main:technology'), 'fa-microchip', 'Technology', 'How the invisible code really works'),
+            (reverse('main:faq'), 'fa-circle-question', 'FAQ', 'Answers for buyers, potters and collectors'),
+        ],
+        'nav_verify': [
+            (reverse('main:verify_center'), 'fa-magnifying-glass', 'Verify center', 'All checks in one place'),
+            (reverse('labels:verify'), 'fa-camera', 'Check a security label', 'Photograph the label on a piece'),
+            (reverse('labels:verify_image'), 'fa-image', 'Check a product photo', 'Is this photo real or edited?'),
+            (
+                reverse('main:verify_center') + '#lookup',
+                'fa-hashtag',
+                'Look up a piece',
+                'Open its ownership history by code',
+            ),
+        ],
+    }
 
 
 def site(request):
     return {
         'SITE_NAME': settings.SITE_NAME,
+        **_nav(),
     }
 
 

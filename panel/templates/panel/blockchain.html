@@ -21,7 +21,7 @@
                 <p class="text-sm text-white/85">{{ s.detail }}</p>
             </div>
         </div>
-        <div class="grid grid-cols-4 gap-4 text-center">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
             <div><p class="text-2xl font-bold">{{ s.block_number }}</p><p class="text-xs text-white/75">block height</p></div>
             <div><p class="text-2xl font-bold">{{ s.minted }}</p><p class="text-xs text-white/75">minted</p></div>
             <div><p class="text-2xl font-bold">{{ s.transfers }}</p><p class="text-xs text-white/75">transfers</p></div>
@@ -30,7 +30,7 @@
     </div>
 </div>
 
-<div class="grid xl:grid-cols-3 gap-6 mb-6">
+<div class="grid xl:grid-cols-3 gap-6 mb-6 [&>*]:min-w-0">
     <!-- Settings -->
     <form method="post" action="{% url 'panel:blockchain_settings' %}" class="card p-6 space-y-4 xl:col-span-2" x-data="{ mode: '{{ config.mode }}' }">{% csrf_token %}
         <h2 class="font-semibold">Network</h2>
@@ -98,14 +98,14 @@
 </div>
 {% endif %}
 
-<div class="grid xl:grid-cols-2 gap-6">
+<div class="grid xl:grid-cols-2 gap-6 [&>*]:min-w-0">
     <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Recent mints</h2></div>
         <ul class="divide-y divide-gray-100 text-sm">
-        {% for t in recent_mints %}<li class="p-4"><div class="flex justify-between"><a href="{{ t.product.get_trace_url }}" class="font-medium hover:text-indigo-600">#{{ t.token_id }} {{ t.product.name }}</a><span class="text-xs text-gray-500">block {{ t.block_number }}</span></div><p class="mono text-xs text-gray-500 truncate">{{ t.transaction_hash }}</p></li>
+        {% for t in recent_mints %}<li class="p-4 min-w-0"><div class="flex justify-between gap-3"><a href="{{ t.product.get_trace_url }}" class="font-medium hover:text-indigo-600 truncate min-w-0">#{{ t.token_id }} {{ t.product.name }}</a><span class="text-xs text-gray-500 shrink-0">block {{ t.block_number }}</span></div><p class="mono text-xs text-gray-500 truncate">{{ t.transaction_hash }}</p></li>
         {% empty %}<li class="p-6 text-center text-gray-500">Nothing minted on this network yet.</li>{% endfor %}</ul></div>
     <div class="card"><div class="p-5 border-b"><h2 class="font-semibold">Recent transfers</h2></div>
         <ul class="divide-y divide-gray-100 text-sm">
-        {% for r in recent_transfers %}<li class="p-4"><div class="flex justify-between"><span class="font-medium">#{{ r.token.token_id }} {{ r.token.product.name }}</span><span class="text-xs text-gray-500">¥{{ r.price|yen }} · block {{ r.block_number }}</span></div><p class="mono text-xs text-gray-500 truncate">{{ r.from_address|short_hash:8 }} → {{ r.to_address|short_hash:8 }}</p></li>
+        {% for r in recent_transfers %}<li class="p-4 min-w-0"><div class="flex justify-between gap-3"><span class="font-medium truncate min-w-0">#{{ r.token.token_id }} {{ r.token.product.name }}</span><span class="text-xs text-gray-500 shrink-0">¥{{ r.price|yen }} · block {{ r.block_number }}</span></div><p class="mono text-xs text-gray-500 truncate">{{ r.from_address|short_hash:8 }} → {{ r.to_address|short_hash:8 }}</p></li>
         {% empty %}<li class="p-6 text-center text-gray-500">No transfers recorded yet.</li>{% endfor %}</ul></div>
 </div>
 {% endwith %}

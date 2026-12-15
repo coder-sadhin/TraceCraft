@@ -10,7 +10,7 @@
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-20 lg:pt-20 lg:pb-28 grid lg:grid-cols-12 gap-12 items-center">
         <div class="lg:col-span-6">
             <span class="chip mb-6"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Every piece verifiable — online and on paper</span>
-            <h1 class="text-5xl sm:text-6xl lg:text-7xl font-semibold text-gray-900 leading-[1.02]">
+            <h1 class="text-[2.6rem] sm:text-6xl lg:text-7xl font-semibold text-gray-900 leading-[1.02]">
                 Ceramics with a <em class="text-indigo-600 not-italic">story</em> you can prove.
             </h1>
             <p class="mt-6 text-lg text-gray-600 max-w-xl leading-relaxed">
@@ -21,20 +21,20 @@
                 <a href="{% url 'products:browse' %}" class="btn-primary px-7 py-3.5 text-base">Shop ceramics <i class="fas fa-arrow-right text-sm"></i></a>
                 <a href="{% url 'labels:verify' %}" class="btn-secondary px-7 py-3.5 text-base"><i class="fas fa-camera"></i> Verify a label</a>
             </div>
-            <dl class="mt-12 grid grid-cols-3 gap-6 max-w-lg">
+            <dl class="mt-10 sm:mt-12 grid grid-cols-3 gap-4 sm:gap-6 max-w-lg">
                 <div><dt class="text-xs uppercase tracking-wider text-gray-500">Pieces</dt><dd class="font-display text-3xl font-semibold text-gray-900">{{ stats.products }}</dd></div>
                 <div><dt class="text-xs uppercase tracking-wider text-gray-500">Potters</dt><dd class="font-display text-3xl font-semibold text-gray-900">{{ stats.artists }}</dd></div>
-                <div><dt class="text-xs uppercase tracking-wider text-gray-500">On-chain sales</dt><dd class="font-display text-3xl font-semibold text-gray-900">{{ stats.transfers }}</dd></div>
+                <div><dt class="text-xs uppercase tracking-wider text-gray-500">Sales<span class="hidden sm:inline"> on-chain</span></dt><dd class="font-display text-3xl font-semibold text-gray-900">{{ stats.transfers }}</dd></div>
             </dl>
         </div>
         <div class="lg:col-span-6 relative">
-            <div class="grid grid-cols-6 grid-rows-6 gap-4 h-[30rem] sm:h-[34rem]">
+            <div class="grid grid-cols-6 grid-rows-6 gap-3 sm:gap-4 h-[22rem] sm:h-[34rem]">
                 {% with h=hero %}
                 {% if h.0 %}<a href="{{ h.0.get_absolute_url }}" class="col-span-4 row-span-6 rounded-[2rem] overflow-hidden shadow-xl hover-lift"><img src="{{ h.0.main_image }}" alt="{{ h.0.name }}" class="w-full h-full object-cover"></a>{% endif %}
                 {% if h.1 %}<a href="{{ h.1.get_absolute_url }}" class="col-span-2 row-span-3 rounded-[1.6rem] overflow-hidden shadow-lg hover-lift"><img src="{{ h.1.main_image }}" alt="{{ h.1.name }}" class="w-full h-full object-cover"></a>{% endif %}
-                <div class="col-span-2 row-span-3 rounded-[1.6rem] overflow-hidden shadow-lg bg-white p-3 flex flex-col">
-                    <img src="{% static 'logo/tracecraft-mark@2x.png' %}" alt="TraceCraft security label" class="w-full aspect-square object-cover rounded-xl">
-                    <p class="mt-2 text-[11px] leading-tight text-gray-600 font-medium">Security label · 4.3 cm<br><span class="text-indigo-600">contains a hidden code</span></p>
+                <div class="col-span-2 row-span-3 rounded-[1.6rem] overflow-hidden shadow-lg bg-white p-2 sm:p-3 flex flex-col min-h-0">
+                    <img src="{% static 'logo/tracecraft-mark@2x.png' %}" alt="TraceCraft security label" class="w-full min-h-0 flex-1 sm:flex-none sm:aspect-square object-contain rounded-xl">
+                    <p class="mt-1.5 sm:mt-2 text-[10px] sm:text-[11px] leading-tight text-gray-600 font-medium">Security label<span class="hidden sm:inline"> · 4.3 cm</span><br><span class="text-indigo-600">hidden code inside</span></p>
                 </div>
                 {% endwith %}
             </div>
@@ -48,14 +48,17 @@
 
 <!-- CATEGORIES -->
 {% if categories %}
-<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-10">
-    <div class="card p-3 flex gap-2 overflow-x-auto">
-        {% for c in categories %}
-        <a href="{% url 'products:browse' %}?category={{ c.slug }}" class="flex items-center gap-3 px-4 py-3 rounded-2xl hover:bg-gray-50 transition shrink-0">
-            <span class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fas {{ c.icon|default:'fa-shapes' }}"></i></span>
-            <span><span class="block text-sm font-semibold text-gray-900">{{ c.name }}</span><span class="block text-xs text-gray-500">{{ c.listed }} available</span></span>
-        </a>
-        {% endfor %}
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-10" aria-label="Shop by category">
+    <div class="card p-2 sm:p-3">
+        <div class="no-scrollbar fade-x flex lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1 overflow-x-auto lg:overflow-visible snap-x snap-mandatory" style="--cols: {{ categories|length }}">
+            {% for c in categories %}
+            <a href="{% url 'products:browse' %}?category={{ c.slug }}" class="snap-start group w-28 sm:w-32 lg:w-auto shrink-0 flex flex-col items-center text-center gap-2 px-2 py-3 rounded-2xl hover:bg-gray-50 transition">
+                <span class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white group-hover:-translate-y-0.5 transition"><i class="fas {{ c.icon|default:'fa-shapes' }}" aria-hidden="true"></i></span>
+                <span class="text-sm font-semibold text-gray-900 leading-tight">{{ c.name }}</span>
+                <span class="text-xs {% if c.listed %}text-emerald-700{% else %}text-gray-400{% endif %}">{% if c.listed %}{{ c.listed }} available{% else %}Coming soon{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
     </div>
 </section>
 {% endif %}
@@ -92,17 +95,27 @@
                 <a href="{% url 'main:authenticity' %}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-semibold text-white bg-white/10 hover:bg-white/20 transition">How it works</a>
             </div>
         </div>
-        <div class="p-8 sm:p-12 flex items-center justify-center bg-white/5">
-            <div class="relative w-full max-w-sm aspect-square rounded-3xl overflow-hidden shadow-2xl" x-data="{ pos: 50 }">
+        <div class="p-6 sm:p-12 flex flex-col items-center justify-center bg-white/5" x-data="{ pos: 50, mode: 'compare' }">
+            <div class="inline-flex p-1 rounded-full bg-white/10 text-xs font-semibold mb-5" role="tablist" aria-label="Label demo">
+                <button type="button" role="tab" @click="mode = 'compare'" :aria-selected="mode === 'compare'" :class="mode === 'compare' ? 'bg-white text-gray-900' : 'text-white/80 hover:text-white'" class="px-4 py-2 rounded-full transition"><i class="fas fa-left-right mr-1"></i> Compare</button>
+                <button type="button" role="tab" @click="mode = 'reveal'" :aria-selected="mode === 'reveal'" :class="mode === 'reveal' ? 'bg-white text-gray-900' : 'text-white/80 hover:text-white'" class="px-4 py-2 rounded-full transition"><i class="fas fa-wand-magic-sparkles mr-1"></i> Reveal hidden code</button>
+            </div>
+            <div class="relative w-full max-w-sm aspect-square rounded-3xl overflow-hidden shadow-2xl select-none">
                 <img src="{% url 'main:sample_label' %}?original=1" alt="Original emblem" class="absolute inset-0 w-full h-full object-cover">
                 <div class="absolute inset-0 overflow-hidden" :style="`clip-path: inset(0 0 0 ${pos}%)`">
-                    <img src="{% url 'main:sample_label' %}" alt="Emblem with hidden code" class="absolute inset-0 w-full h-full object-cover">
+                    <img :src="mode === 'reveal' ? '{% url 'main:sample_label' %}?reveal=1' : '{% url 'main:sample_label' %}'" alt="Emblem with hidden code" class="absolute inset-0 w-full h-full object-cover">
                 </div>
-                <div class="absolute inset-y-0 w-0.5 bg-white/90 shadow" :style="`left: ${pos}%`"></div>
-                <span class="absolute top-3 left-3 px-2 py-1 rounded-full bg-black/50 text-[11px] font-semibold">Original</span>
-                <span class="absolute top-3 right-3 px-2 py-1 rounded-full bg-indigo-600/90 text-[11px] font-semibold">With hidden code</span>
-                <input type="range" min="0" max="100" x-model="pos" class="absolute bottom-4 left-6 right-6 w-[calc(100%-3rem)] accent-white" aria-label="Compare">
+                <div class="absolute inset-y-0 w-0.5 bg-white/90 shadow pointer-events-none" :style="`left: ${pos}%`">
+                    <span class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 left-1/2 w-9 h-9 rounded-full bg-white text-gray-900 shadow-lg flex items-center justify-center text-xs"><i class="fas fa-arrows-left-right"></i></span>
+                </div>
+                <span class="absolute top-3 left-3 px-2 py-1 rounded-full bg-black/55 text-[11px] font-semibold">Original</span>
+                <span class="absolute top-3 right-3 px-2 py-1 rounded-full bg-indigo-600/90 text-[11px] font-semibold" x-text="mode === 'reveal' ? 'Hidden signal ×12' : 'With hidden code'">With hidden code</span>
+                <input type="range" min="0" max="100" x-model="pos" class="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize" aria-label="Drag to compare the original and the encoded label">
             </div>
+            <p class="mt-5 text-sm text-gray-300 text-center max-w-sm min-h-[3.75rem]" aria-live="polite">
+                <span x-show="mode === 'compare'">Drag the handle. <strong class="text-white">Both halves look the same</strong> — that is the point: the 12-digit code is invisible to the eye.</span>
+                <span x-show="mode === 'reveal'" x-cloak>The right side now shows the hidden signal <strong class="text-white">magnified 12×</strong>: tiny blue-yellow cells that our decoder reads from a phone photo.</span>
+            </p>
         </div>
     </div>
 </section>

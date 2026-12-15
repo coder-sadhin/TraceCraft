@@ -106,3 +106,12 @@ def query_replace(context, **kwargs):
 @register.inclusion_tag('marketplace/_pagination.html', takes_context=True)
 def paginate(context, page_obj):
     return {'page_obj': page_obj, 'request': context['request']}
+
+
+@register.simple_tag
+def auth_showcase(limit=3):
+    """A few approved pieces with photos for the sign-in / sign-up side panel."""
+    from marketplace.models import Product
+
+    items = Product.objects.filter(is_approved=True).exclude(images=None).select_related('creator__profile')
+    return [p for p in items.order_by('-current_price')[:limit] if p.main_image]

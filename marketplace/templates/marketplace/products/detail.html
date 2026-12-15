@@ -1,6 +1,18 @@
 {% extends "base/base.html" %}
 {% load market %}
 {% block title %}{{ product.name }} — {{ SITE_NAME }}{% endblock %}
+{% block extra_meta %}
+{% with desc=product.description|striptags|truncatechars:180 %}
+<meta name="description" content="{{ desc }}">
+<meta property="og:type" content="product">
+<meta property="og:site_name" content="{{ SITE_NAME }}">
+<meta property="og:title" content="{{ product.name }} · ¥{{ product.current_price|yen|cut:'.00' }}">
+<meta property="og:description" content="{{ desc }}">
+<meta property="og:url" content="{{ request.build_absolute_uri }}">
+{% if gallery %}<meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ gallery.0.url }}">{% endif %}
+<meta name="twitter:card" content="summary_large_image">
+{% endwith %}
+{% endblock %}
 
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-4">

@@ -29,9 +29,9 @@
         <div class="card p-6 space-y-5">
             <h2 class="font-semibold"><i class="fas fa-university text-indigo-500 mr-2"></i>Payment details <span class="text-xs text-gray-500 font-normal">(used by the platform to pay out your sales and royalties)</span></h2>
             {% include "marketplace/products/_field.html" with field=form.bank_details %}
-            <div class="flex items-center gap-4">
+            <div class="flex flex-wrap items-center gap-4">
                 {% if profile_user.profile.payment_qr %}<img src="{{ profile_user.profile.payment_qr.url }}" class="w-24 h-24 rounded-lg border object-contain" alt="">{% endif %}
-                <div><label class="form-label">Payment QR code</label><input type="file" name="payment_qr" accept="image/*" class="text-sm">{% for e in form.payment_qr.errors %}<p class="form-error">{{ e }}</p>{% endfor %}</div>
+                <div class="min-w-0 flex-1"><label class="form-label">Payment QR code</label><input type="file" name="payment_qr" accept="image/*" class="text-sm w-full">{% for e in form.payment_qr.errors %}<p class="form-error">{{ e }}</p>{% endfor %}</div>
             </div>
         </div>
         <div class="flex justify-end"><button class="btn-primary"><i class="fas fa-save"></i> Save profile</button></div>

@@ -1,0 +1,17 @@
+{% extends "base/base.html" %}
+{% block extra_meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<section class="sand-bg relative overflow-hidden">
+    <div class="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-indigo-200/40 blur-3xl" aria-hidden="true"></div>
+    <div class="relative max-w-3xl mx-auto px-4 sm:px-6 py-20 sm:py-28 text-center">
+        <p class="font-display text-[6rem] sm:text-[9rem] leading-none font-semibold text-indigo-200 select-none" aria-hidden="true">{% block code %}{% endblock %}</p>
+        <h1 class="text-3xl sm:text-5xl font-semibold text-gray-900 -mt-4 sm:-mt-8">{% block heading %}{% endblock %}</h1>
+        <p class="text-gray-600 mt-5 text-base sm:text-lg max-w-xl mx-auto">{% block message %}{% endblock %}</p>
+        <div class="mt-9 flex flex-wrap justify-center gap-3">
+            <a href="{% url 'main:index' %}" class="btn-primary"><i class="fas fa-house"></i> Home</a>
+            <a href="{% url 'products:browse' %}" class="btn-secondary"><i class="fas fa-store"></i> Shop</a>
+            <a href="{% url 'main:verify_center' %}" class="btn-secondary"><i class="fas fa-magnifying-glass"></i> Verify center</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

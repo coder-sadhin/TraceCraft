@@ -209,3 +209,20 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 
 # Tests write uploads to a temporary folder, never to media/
 TEST_RUNNER = 'TraceCraft.test_runner.TempMediaTestRunner'
+
+# Security headers --------------------------------------------------------------
+# Always on: harmless for local development.
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'SAMEORIGIN'  # the Django admin (Jazzmin) opens related-object popups in frames
+SESSION_COOKIE_HTTPONLY = True
+# HTTPS deployments: set HTTPS=1 (and CSRF_TRUSTED_ORIGINS=https://your.domain).
+# Left off by default so `DEBUG=False` over plain http://127.0.0.1 still works.
+if os.getenv('HTTPS', '0') == '1':
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.getenv('HSTS_SECONDS', 60 * 60 * 24 * 30))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+CSRF_TRUSTED_ORIGINS = [o for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o]

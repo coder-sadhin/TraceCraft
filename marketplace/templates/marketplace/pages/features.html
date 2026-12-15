@@ -1,0 +1,98 @@
+{% extends "base/base.html" %}
+{% block title %}Features — {{ SITE_NAME }}{% endblock %}
+{% block extra_meta %}<meta name="description" content="Everything {{ SITE_NAME }} does: a ceramics marketplace with blockchain ownership, invisible security labels, certified photos and potter royalties.">{% endblock %}
+{% block content %}
+{% include "marketplace/pages/_hero.html" with eyebrow="Features" title="Everything a handmade piece <em class='not-italic text-indigo-600'>deserves</em>" lead="A marketplace for potters and collectors where every piece carries proof: who made it, who owned it, and whether the object or photo in front of you is the real one." %}
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-10">
+    <dl class="card grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-gray-100 text-center">
+        <div class="p-5"><dt class="text-xs uppercase tracking-wider text-gray-500">Pieces</dt><dd class="font-display text-3xl font-semibold mt-1">{{ stats.pieces }}</dd></div>
+        <div class="p-5 border-l border-gray-100 md:border-l-0"><dt class="text-xs uppercase tracking-wider text-gray-500">Security labels</dt><dd class="font-display text-3xl font-semibold mt-1">{{ stats.labels }}</dd></div>
+        <div class="p-5"><dt class="text-xs uppercase tracking-wider text-gray-500">Certified photos</dt><dd class="font-display text-3xl font-semibold mt-1">{{ stats.photos }}</dd></div>
+        <div class="p-5 border-l border-gray-100 md:border-l-0"><dt class="text-xs uppercase tracking-wider text-gray-500">On-chain sales</dt><dd class="font-display text-3xl font-semibold mt-1">{{ stats.sales }}</dd></div>
+    </dl>
+</section>
+
+<!-- BIG THREE -->
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 grid lg:grid-cols-3 gap-5">
+    <article class="ink-bg text-white rounded-[2rem] p-8 flex flex-col">
+        <span class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center text-xl text-indigo-300"><i class="fas fa-link"></i></span>
+        <h2 class="text-2xl font-semibold mt-6">Blockchain ownership</h2>
+        <p class="text-gray-300 mt-3 text-sm leading-relaxed flex-1">Approved pieces are minted as tokens in the potter's name. Every completed sale is a transfer in a tamper-evident chain of hashed blocks — change one record and verification fails.</p>
+        <ul class="mt-6 space-y-2 text-sm text-gray-300">
+            <li><i class="fas fa-check text-emerald-300 mr-2"></i>Built-in ledger, or Ethereum (Ganache)</li>
+            <li><i class="fas fa-check text-emerald-300 mr-2"></i>Public history page for every piece</li>
+            <li><i class="fas fa-check text-emerald-300 mr-2"></i>One-click integrity check for admins</li>
+        </ul>
+        <a href="{% url 'main:authenticity' %}#blockchain" class="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-indigo-300 hover:text-white">How the ledger works <i class="fas fa-arrow-right text-xs"></i></a>
+    </article>
+    <article class="card p-8 flex flex-col">
+        <span class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl"><i class="fas fa-eye-slash"></i></span>
+        <h2 class="text-2xl font-semibold mt-6">Invisible security labels</h2>
+        <p class="text-gray-600 mt-3 text-sm leading-relaxed flex-1">A 4.3 cm emblem printed on any colour printer hides a unique 12-digit code in its colours. A phone photo is enough to read it and check it against the records.</p>
+        <ul class="mt-6 space-y-2 text-sm text-gray-700">
+            <li><i class="fas fa-check text-emerald-600 mr-2"></i>One label per piece, PNG or A4 PDF</li>
+            <li><i class="fas fa-check text-emerald-600 mr-2"></i>Error correction survives blur, glare and ink</li>
+            <li><i class="fas fa-check text-emerald-600 mr-2"></i>Copies of the logo read as 000000000000</li>
+        </ul>
+        <a href="{% url 'main:technology' %}" class="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline">See the technology <i class="fas fa-arrow-right text-xs"></i></a>
+    </article>
+    <article class="card p-8 flex flex-col">
+        <span class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl"><i class="fas fa-image"></i></span>
+        <h2 class="text-2xl font-semibold mt-6">Certified product photos</h2>
+        <p class="text-gray-600 mt-3 text-sm leading-relaxed flex-1">Every listing photo carries an invisible certificate. Anyone can upload a photo they found online and learn which listing it comes from — and whether it was edited.</p>
+        <ul class="mt-6 space-y-2 text-sm text-gray-700">
+            <li><i class="fas fa-check text-emerald-600 mr-2"></i>Personal downloads record who shared them</li>
+            <li><i class="fas fa-check text-emerald-600 mr-2"></i>Edited areas highlighted in red</li>
+            <li><i class="fas fa-check text-emerald-600 mr-2"></i>Works with screenshots and social media</li>
+        </ul>
+        <a href="{% url 'labels:verify_image' %}" class="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:underline">Check a photo <i class="fas fa-arrow-right text-xs"></i></a>
+    </article>
+</section>
+
+<!-- FOR WHOM -->
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24" x-data="{ tab: 'buyers' }">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-8">
+        <div><p class="eyebrow">Made for everyone in the chain</p><h2 class="text-3xl sm:text-4xl font-semibold text-gray-900 mt-2">What you can do</h2></div>
+        <div class="inline-flex p-1 rounded-full bg-gray-100 text-sm font-semibold self-start" role="tablist">
+            <button type="button" role="tab" @click="tab = 'buyers'" :class="tab === 'buyers' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="px-4 py-2 rounded-full transition">Buyers</button>
+            <button type="button" role="tab" @click="tab = 'potters'" :class="tab === 'potters' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="px-4 py-2 rounded-full transition">Potters</button>
+            <button type="button" role="tab" @click="tab = 'admins'" :class="tab === 'admins' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="px-4 py-2 rounded-full transition">Admins</button>
+        </div>
+    </div>
+    {% with c="card p-6 hover-lift" i="w-10 h-10 rounded-xl flex items-center justify-center" %}
+    <div x-show="tab === 'buyers'" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="fas fa-magnifying-glass"></i></span><h3 class="font-sans font-semibold mt-4">Browse & filter</h3><p class="text-sm text-gray-600 mt-1">Search by category, price, potter, or only pieces protected by a label.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="fas fa-receipt"></i></span><h3 class="font-sans font-semibold mt-4">Simple checkout</h3><p class="text-sm text-gray-600 mt-1">Pay the seller by bank or QR, upload the receipt, follow shipping.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="fas fa-camera"></i></span><h3 class="font-sans font-semibold mt-4">Verify on arrival</h3><p class="text-sm text-gray-600 mt-1">Photograph the label: genuine, suspicious or not genuine — in seconds.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="fas fa-arrows-rotate"></i></span><h3 class="font-sans font-semibold mt-4">Resell with history</h3><p class="text-sm text-gray-600 mt-1">Your ownership is on-chain, so the next buyer sees the full story.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="far fa-heart"></i></span><h3 class="font-sans font-semibold mt-4">Wishlist & reviews</h3><p class="text-sm text-gray-600 mt-1">Save favourites and review pieces you bought.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="far fa-envelope"></i></span><h3 class="font-sans font-semibold mt-4">Messages & alerts</h3><p class="text-sm text-gray-600 mt-1">Talk to sellers and get notified about every order step.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="fas fa-download"></i></span><h3 class="font-sans font-semibold mt-4">Digital files</h3><p class="text-sm text-gray-600 mt-1">Buy digital designs and download them from a private link.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-indigo-50 text-indigo-600"><i class="fas fa-image"></i></span><h3 class="font-sans font-semibold mt-4">Spot fake photos</h3><p class="text-sm text-gray-600 mt-1">Check a photo from an ad or a chat before you trust it.</p></div>
+    </div>
+    <div x-show="tab === 'potters'" x-cloak class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-plus"></i></span><h3 class="font-sans font-semibold mt-4">List in minutes</h3><p class="text-sm text-gray-600 mt-1">Photos, clay, glaze, firing and size — all on one form.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-signature"></i></span><h3 class="font-sans font-semibold mt-4">Proof of authorship</h3><p class="text-sm text-gray-600 mt-1">Approval mints the piece in your name — forever.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-print"></i></span><h3 class="font-sans font-semibold mt-4">Print labels</h3><p class="text-sm text-gray-600 mt-1">PNG or A4 PDF with cut marks, on your own printer.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-coins"></i></span><h3 class="font-sans font-semibold mt-4">Royalties forever</h3><p class="text-sm text-gray-600 mt-1">Earn your share automatically on every resale.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-store"></i></span><h3 class="font-sans font-semibold mt-4">Your shop page</h3><p class="text-sm text-gray-600 mt-1">A public page with your pieces and story.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-truck-fast"></i></span><h3 class="font-sans font-semibold mt-4">Orders & shipping</h3><p class="text-sm text-gray-600 mt-1">Confirm payments and add tracking numbers.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="far fa-images"></i></span><h3 class="font-sans font-semibold mt-4">Protected photos</h3><p class="text-sm text-gray-600 mt-1">Your photos are certified automatically; see who shared them.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-purple-50 text-purple-600"><i class="fas fa-chart-line"></i></span><h3 class="font-sans font-semibold mt-4">Dashboard</h3><p class="text-sm text-gray-600 mt-1">Sales, views and favourites at a glance.</p></div>
+    </div>
+    <div x-show="tab === 'admins'" x-cloak class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-clipboard-check"></i></span><h3 class="font-sans font-semibold mt-4">Approval queue</h3><p class="text-sm text-gray-600 mt-1">Review new listings before they go live and get minted.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-cubes"></i></span><h3 class="font-sans font-semibold mt-4">Blockchain control</h3><p class="text-sm text-gray-600 mt-1">Switch ledger mode, retry the sync queue, validate the chain.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-palette"></i></span><h3 class="font-sans font-semibold mt-4">Label designs</h3><p class="text-sm text-gray-600 mt-1">Upload any logo; it is scored and self-tested automatically.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-sliders"></i></span><h3 class="font-sans font-semibold mt-4">Printer calibration</h3><p class="text-sm text-gray-600 mt-1">Find the most invisible strength your printer still decodes.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-flask"></i></span><h3 class="font-sans font-semibold mt-4">Decoder lab</h3><p class="text-sm text-gray-600 mt-1">Encode, decode and measure quality on real photos.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-chart-column"></i></span><h3 class="font-sans font-semibold mt-4">Evaluation suite</h3><p class="text-sm text-gray-600 mt-1">Run the full accuracy test and export the results as CSV.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-users-gear"></i></span><h3 class="font-sans font-semibold mt-4">Users & reports</h3><p class="text-sm text-gray-600 mt-1">Suspend accounts, handle reports, send announcements.</p></div>
+        <div class="{{ c }}"><span class="{{ i }} bg-amber-50 text-amber-700"><i class="fas fa-flag"></i></span><h3 class="font-sans font-semibold mt-4">Flagged photos & scans</h3><p class="text-sm text-gray-600 mt-1">See edited photos and suspicious label scans first.</p></div>
+    </div>
+    {% endwith %}
+</section>
+
+{% include "marketplace/pages/_cta.html" %}
+{% endblock %}

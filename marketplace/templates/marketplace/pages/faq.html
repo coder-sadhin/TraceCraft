@@ -1,0 +1,36 @@
+{% extends "base/base.html" %}
+{% block title %}FAQ — {{ SITE_NAME }}{% endblock %}
+{% block extra_meta %}<meta name="description" content="Answers about buying, verifying security labels, certified photos and selling on {{ SITE_NAME }}.">{% endblock %}
+{% block content %}
+{% include "marketplace/pages/_hero.html" with eyebrow="Help" title="Questions & <em class='not-italic text-indigo-600'>answers</em>" lead="Everything buyers, potters and collectors usually ask. Can't find it? Send a message to an admin from your dashboard." %}
+
+<section class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14" x-data="{ q: '' }">
+    <label class="relative block">
+        <span class="sr-only">Search questions</span>
+        <i class="fas fa-magnifying-glass absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true"></i>
+        <input type="search" x-model="q" placeholder="Search questions, e.g. “photo” or “royalty”" class="input pl-12 py-3.5 rounded-full shadow-sm">
+    </label>
+
+    {% for group, items in faq %}
+    <div class="mt-10" x-show="!q || $el.textContent.toLowerCase().includes(q.toLowerCase())">
+        <h2 class="font-sans text-sm font-semibold uppercase tracking-[0.16em] text-gray-500 mb-3">{{ group }}</h2>
+        <div class="card divide-y divide-gray-100">
+            {% for question, answer in items %}
+            <div x-data="{ open: false }" x-show="!q || $el.textContent.toLowerCase().includes(q.toLowerCase())">
+                <button type="button" @click="open = !open" :aria-expanded="open" class="w-full flex items-center justify-between gap-4 text-left px-5 sm:px-6 py-4 font-semibold text-gray-900 hover:bg-gray-50/60 rounded-3xl">
+                    <span>{{ question }}</span>
+                    <span class="w-7 h-7 shrink-0 rounded-full bg-gray-100 flex items-center justify-center text-xs transition" :class="open && 'rotate-45 bg-indigo-600 text-white'"><i class="fas fa-plus"></i></span>
+                </button>
+                <div x-show="open || q" x-transition.opacity x-cloak class="px-5 sm:px-6 pb-5 -mt-1 text-sm text-gray-600 leading-relaxed">{{ answer }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+
+    <div class="mt-12 card p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+        <div><p class="font-semibold text-gray-900">Still unsure about a piece?</p><p class="text-sm text-gray-600 mt-1">The Verify center checks labels, photos and ownership in one place.</p></div>
+        <a href="{% url 'main:verify_center' %}" class="btn-primary shrink-0"><i class="fas fa-magnifying-glass"></i> Verify center</a>
+    </div>
+</section>
+{% endblock %}

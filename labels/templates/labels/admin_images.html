@@ -20,7 +20,7 @@
         <div class="p-5 border-b flex justify-between"><h2 class="font-sans font-semibold">Recent photo checks</h2><a href="{% url 'labels:verify_image' %}" class="text-sm text-indigo-600">Check a photo</a></div>
         <table class="min-w-full text-sm"><tbody class="divide-y divide-gray-100">
         {% for c in recent_checks %}
-        <tr><td class="px-4 py-3"><img src="{{ c.image.url }}" class="w-10 h-10 rounded-lg object-cover" alt=""></td>
+        <tr><td class="px-4 py-3">{% if c.image %}<img src="{{ c.image.url }}" class="w-10 h-10 rounded-lg object-cover" alt="">{% else %}<span class="w-10 h-10 rounded-lg bg-gray-100 inline-flex items-center justify-center text-gray-400"><i class="far fa-image"></i></span>{% endif %}</td>
             <td class="px-4 py-3"><span class="badge {% if c.status == 'certified' %}bg-emerald-100 text-emerald-700{% elif c.status == 'edited' %}bg-orange-100 text-orange-700{% elif c.status == 'uncertified' %}bg-amber-100 text-amber-700{% elif c.status == 'error' %}bg-gray-100 text-gray-600{% else %}bg-red-100 text-red-700{% endif %}">{{ c.get_status_display }}</span>
                 <p class="text-xs text-gray-500 mt-1">{{ c.product.name|default:"—" }}</p></td>
             <td class="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{{ c.created_at|date:"M j H:i" }}</td>

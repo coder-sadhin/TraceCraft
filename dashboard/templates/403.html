@@ -1,0 +1,5 @@
+{% extends "_error.html" %}
+{% block title %}Not allowed — {{ SITE_NAME }}{% endblock %}
+{% block code %}403{% endblock %}
+{% block heading %}You don't have access to this page{% endblock %}
+{% block message %}{% if request.user.is_authenticated %}Your account can't open this page. If you think it should, contact an admin.{% else %}Please <a href="{% url 'customauth:login' %}?next={{ request.path|urlencode }}" class="font-semibold text-indigo-600 underline">sign in</a> and try again.{% endif %}{% endblock %}

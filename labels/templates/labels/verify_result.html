@@ -77,7 +77,7 @@
     {% endif %}
 
     <div class="grid sm:grid-cols-2 gap-6 mt-6">
-        <div class="card p-4"><p class="text-sm font-semibold text-gray-900 mb-3">Your photo{% if scan.photo_count > 1 %} (1 of {{ scan.photo_count }}){% endif %}</p><img src="{{ scan.image.url }}" class="rounded-2xl w-full max-h-80 object-contain bg-gray-100" alt=""></div>
+        {% if scan.image %}<div class="card p-4"><p class="text-sm font-semibold text-gray-900 mb-3">Your photo{% if scan.photo_count > 1 %} (1 of {{ scan.photo_count }}){% endif %}</p><img src="{{ scan.image.url }}" class="rounded-2xl w-full max-h-80 object-contain bg-gray-100" alt="Your uploaded photo"></div>{% endif %}
         <div class="card p-6 flex flex-col justify-center items-start">
             <p class="font-semibold text-gray-900">Check another label</p>
             <p class="text-sm text-gray-500 mt-1">Results are based on the hidden code, the label registry and the blockchain record.</p>

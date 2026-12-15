@@ -1,0 +1,21 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex">
+<title>Something went wrong — TraceCraft</title>
+<link rel="icon" type="image/png" href="{% static 'logo/tracecraft-mark.png' %}">
+<link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+</head>
+<body class="sand-bg min-h-screen flex items-center justify-center px-4 text-gray-900 font-sans antialiased">
+<main class="max-w-xl text-center py-16">
+    <img src="{% static 'logo/tracecraft-mark@2x.png' %}" alt="TraceCraft" class="w-16 h-16 rounded-2xl mx-auto shadow">
+    <p class="font-display text-[6rem] sm:text-[8rem] leading-none font-semibold text-indigo-200 mt-6" aria-hidden="true">500</p>
+    <h1 class="text-3xl sm:text-4xl font-semibold -mt-4">Something cracked in the kiln</h1>
+    <p class="text-gray-600 mt-4">An unexpected error happened on our side. It has been logged. Please try again in a moment.</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href="/" class="btn-primary">Back to the home page</a>
+        <a href="javascript:location.reload()" class="btn-secondary">Try again</a>
+    </div>
+</main>
+</body>
+</html>

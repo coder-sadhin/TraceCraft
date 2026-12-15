@@ -14,7 +14,7 @@
 [![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-![Tests](https://img.shields.io/badge/tests-68%20passing-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-83%20passing-2ea44f?style=flat-square)
 ![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
 ![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
 ![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
@@ -27,6 +27,8 @@
 <br/><br/>
 
 [**Quick start**](#-quick-start) ·
+[**Workflows**](#-how-it-works--every-workflow-with-examples) ·
+[**Screenshots**](#%EF%B8%8F-screenshots) ·
 [**Features**](#-features) ·
 [**Invisible labels**](#-invisible-anti-counterfeit-labels) ·
 [**Certified photos**](#-certified-product-photos) ·
@@ -124,6 +126,194 @@ python manage.py runserver
 
 ---
 
+## 🧭 How it works — every workflow, with examples
+
+> All examples use the demo data from `python manage.py seed_data --yes`. Log in with the
+> [demo accounts](#-quick-start) and follow along.
+
+```mermaid
+flowchart LR
+    A[🏺 Potter lists a piece] --> B[👑 Admin approves]
+    B -->|mint| C[(⛓ Blockchain)]
+    B --> D[🖨 Potter prints<br/>security label]
+    D -->|anchor| C
+    B --> E[🛍 Buyer orders & pays]
+    E --> F[🏺 Seller confirms payment]
+    F -->|transfer| C
+    F --> G[📦 Ships with label]
+    G --> H[📱 Buyer verifies label]
+    H --> I[🔁 Resale → royalty to potter]
+    I -->|transfer| C
+```
+
+<details open>
+<summary><b>1 · Create an account</b> — <code>/auth/register/</code></summary>
+
+1. Open **Join** in the header. Enter name, username (your shop address `/users/<username>/`), email and a password — a strength meter and a *passwords match* check help as you type.
+2. A confirmation link is emailed (in development it is printed in the terminal). Click it to activate the account and sign in.
+3. Signing in with an unconfirmed email re-sends the link automatically.
+4. Add **bank details** or a **payment QR code** in *Profile* so buyers can pay you.
+
+> 💡 One account can both **buy and sell** — there are no separate buyer/seller accounts.
+
+</details>
+
+<details>
+<summary><b>2 · List a piece</b> — <code>/products/list/</code></summary>
+
+1. *Sell* → fill in name, category, clay, glaze, firing, size, price and the **royalty %** for future resales.
+2. Upload up to several photos. Each photo is **certified automatically** (an invisible `98…` certificate in the copy shown on the website; your original file is never changed).
+3. Optional: mark it **digital** and upload the file — buyers get a private download link after paying.
+4. The piece is saved as **Pending approval**.
+
+```text
+White Raku Moon Jar · stoneware · raku · ¥150,000 · royalty 8 %  →  status: pending_approval
+```
+
+</details>
+
+<details>
+<summary><b>3 · Approval & minting</b> — Admin → <i>Pending products</i></summary>
+
+1. An admin opens `/admin/pending-products/` and approves the listing.
+2. The piece goes live in the shop and is **minted** on the active blockchain in the potter's name.
+
+```text
+Block #12  MINT      TC-2026-1010 → 0x22Df…58Ac (hana_kim)
+           prev 0x9c1e…  hash 0x4fa2…   ✔ linked
+```
+
+Open `/trace/TC-2026-1010/` to see the public provenance page with the on-chain status of every event.
+
+</details>
+
+<details>
+<summary><b>4 · Print the invisible security label</b> — product page → <i>Security label</i></summary>
+
+1. On your piece click **Security label → Issue label**. A unique 12-digit code (Luhn-checked) is generated and its fingerprint is **anchored** on the chain.
+2. Download the **PNG** (512 × 512 px) or the **A4 PDF** with cut marks; print at **100 %** → 4.33 cm.
+3. Stick it on the piece or its box. Nothing visible reveals the code.
+
+```bash
+# the same from the terminal
+python manage.py label_codec encode 840271234170 label.png
+python manage.py label_codec decode phone_photo.jpg      # → 840271234170
+```
+
+</details>
+
+<details>
+<summary><b>5 · Buy & pay</b> — product page → <i>Buy now</i></summary>
+
+1. The buyer checks out; the order is **Pending payment** and shows the seller's bank details / QR code.
+2. The buyer pays outside the site and **uploads the receipt** → **Pending verification**. The seller is notified.
+3. The buyer can cancel before paying; messages to the seller are one click away.
+
+</details>
+
+<details>
+<summary><b>6 · Confirm, transfer & ship</b> — <i>My sales</i></summary>
+
+1. The seller checks the receipt and **confirms** (or rejects it).
+2. On confirmation the order is **Completed**: ownership moves to the buyer and a **transfer** is written on-chain; on resales the potter's **royalty** is recorded.
+3. The seller adds the **carrier and tracking number**.
+
+```text
+Block #19  TRANSFER  TC-2026-1010  hana_kim → noah_berg  ¥150,000
+```
+
+If the blockchain node is offline the sale still completes; the chain write is **queued** and *Sync all* retries it.
+
+</details>
+
+<details>
+<summary><b>7 · Verify a label</b> — <code>/verify/</code> (no account needed)</summary>
+
+1. Take 1–3 phone photos of the label (fill the frame, good light, no glare) and upload them.
+2. The decoder finds the emblem, straightens it, reads the 1 024 cells, repairs errors and checks the records.
+
+| Verdict | Meaning |
+| --- | --- |
+| ✅ **Genuine** | Code issued for this piece, label active, chain record intact |
+| ⚠️ **Suspicious** | Valid code but revoked, owner changed, or scanned in too many places |
+| ❌ **Not genuine** | Emblem found but no hidden code → `000000000000` |
+| 🔄 **Please retake** | `TOO_SMALL`, `TOO_BLURRY`, `TOO_DARK`, `OVEREXPOSED`, `LOGO_NOT_FOUND` … with a tip |
+
+```bash
+curl -F "image=@label_photo.jpg" http://127.0.0.1:8000/api/labels/verify/
+# → {"result": "genuine", "code": "840271234170", "product": {"code": "TC-2026-1002", ...}}
+```
+
+</details>
+
+<details>
+<summary><b>8 · Download & check product photos</b> — product page / <code>/verify/image/</code></summary>
+
+1. On any product page click **Download certified photo**. Your copy gets its own certificate that records *who* downloaded it and *when* (members see them under *Certified photos*).
+2. Anyone who finds a photo online uploads it (drag & drop, file picker or **Ctrl/⌘ + V**) at `/verify/image/`.
+
+| Verdict | Example |
+| --- | --- |
+| ✅ **Certified** | A re-shared download → listing + “shared by Potter Hana Kim” |
+| ✏️ **Edited copy** | A “SALE -70 %” sticker → 9.9 % changed, red overlay |
+| ⚠️ **Uncertified** | The seller's original file, not from the website |
+| ❌ **Not a TraceCraft photo** | Unknown image |
+
+```bash
+curl -F "image=@found_online.jpg" http://127.0.0.1:8000/api/images/verify/
+# → {"status": "edited", "code": "986880994611", "edited_fraction": 0.099, "product": {...}}
+```
+
+</details>
+
+<details>
+<summary><b>9 · Resell with royalty</b> — <i>My items</i> → <i>Resell</i></summary>
+
+1. The owner sets a new price and lists the piece again; the same history continues.
+2. When it sells, the potter automatically gets the royalty (shown in *Royalties*).
+
+```text
+Resold for ¥1,500 → royalty 8 % = ¥120 to hana_kim · platform fee recorded · seller payout pending
+```
+
+</details>
+
+<details>
+<summary><b>10 · Admin toolkit</b> — <code>/admin/</code></summary>
+
+| Area | What you do there |
+| --- | --- |
+| Pending products | Approve / reject listings (approval mints) |
+| Transfers & payouts | Resolve disputed orders, pay sellers |
+| Blockchain | Switch **local ledger ↔ Ethereum**, deploy the contract, sync the queue, **verify the chain** |
+| Security labels | Designs (upload any logo), **printer calibration** sheet, **decoder lab**, **evaluation suite** |
+| Certified images | Coverage, downloads, flagged edited copies, back-fill old photos |
+| Users, reports, announcements, analytics | Moderation and site messages |
+
+The Django admin (Jazzmin) is at `/management/`.
+
+</details>
+
+### 🗺️ Page map
+
+| Page | URL | Who |
+| --- | --- | --- |
+| Home | `/` | everyone |
+| Shop / product / potters | `/products/browse/` · `/products/<code>/` · `/potters/` | everyone |
+| **The process** | `/process/` | everyone |
+| **Features** | `/features/` | everyone |
+| **Technology** | `/technology/` | everyone |
+| **FAQ** | `/faq/` | everyone |
+| **Verify center** (label · photo · code lookup) | `/verify-center/` | everyone |
+| Verify a label / a photo | `/verify/` · `/verify/image/` | everyone |
+| Provenance certificate | `/trace/<code>/` | everyone |
+| Sign in / Join / reset password | `/auth/login/` · `/auth/register/` · `/auth/forgot-password/` | visitors |
+| Dashboard, orders, sales, royalties, wishlist, messages | `/dashboard/` … | members |
+| Security labels / certified photos | `/labels/` · `/labels/my-photos/` | members |
+| Admin panel | `/admin/` | admins |
+
+---
+
 ## ✨ Features
 
 <table>
@@ -165,11 +355,40 @@ python manage.py runserver
 
 ---
 
+## 🖼️ Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/process.jpg" alt="The process timeline" /><p align="center"><b>The process</b> · step-by-step timeline with real examples</p></td>
+<td width="50%"><img src="docs/screenshots/technology.jpg" alt="Technology page" /><p align="center"><b>Technology</b> · original / with code / signal ×12, a live ledger block</p></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/verify_center.jpg" alt="Verify center" /><p align="center"><b>Verify center</b> · label, photo or piece-code lookup</p></td>
+<td><img src="docs/screenshots/features.jpg" alt="Features page" /><p align="center"><b>Features</b> · for buyers, potters and admins</p></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/login.jpg" alt="Sign in" /><p align="center"><b>Sign in</b> · split layout, show/hide password</p></td>
+<td><img src="docs/screenshots/register.jpg" alt="Create account" /><p align="center"><b>Join</b> · password strength & match check</p></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/menu.jpg" alt="Navigation menu" /><p align="center"><b>Navigation</b> · <i>How it works</i> and <i>Verify</i> menus</p></td>
+<td><img src="docs/screenshots/faq.jpg" alt="FAQ" /><p align="center"><b>FAQ</b> · searchable answers</p></td>
+</tr>
+</table>
+
+<div align="center">
+<img src="docs/screenshots/mobile.jpg" alt="Mobile: home, menu, process, register" width="92%" />
+<br/><sub>📱 Fully responsive — every page is audited automatically at 390 px and 768 px (no horizontal scrolling, no JS errors)</sub>
+</div>
+
+---
+
 ## 🛡️ Invisible anti-counterfeit labels
 
 <div align="center">
-<img src="docs/screenshots/verify.jpg" alt="Verify page" width="66%" />
-<img src="docs/screenshots/mobile.jpg" alt="Mobile verify page" width="24%" />
+<img src="docs/screenshots/verify.jpg" alt="Verify page" width="49%" />
+<img src="docs/screenshots/label_reveal.jpg" alt="Reveal hidden code demo" width="49%" />
+<br/><sub>Left: the verify page · Right: <b>Reveal hidden code</b> on the home page shows the invisible signal magnified 12×</sub>
 </div>
 
 ### How it works
@@ -408,7 +627,7 @@ curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/lab
 | `python manage.py label_codec benchmark --n 40` | Quick robustness benchmark |
 | `python manage.py label_evaluate` | Full evaluation → `docs/evaluation/` |
 | `python manage.py certify_images` | Certify photos uploaded before the feature |
-| `python manage.py test` | 68 automated tests |
+| `python manage.py test` | 83 automated tests |
 
 ---
 
@@ -452,14 +671,21 @@ TraceCraft/
 | `BLOCKCHAIN_RPC_URL` (env) | `http://127.0.0.1:8545` | Ganache / Ethereum node |
 | `SITE_URL` (env) | `http://127.0.0.1:8000` | Used in QR codes & metadata |
 | `EMAIL_BACKEND` (env) | console in DEBUG | Confirmation emails print in the terminal during development |
+| `HTTPS` (env) | `0` | Set `1` behind HTTPS: secure cookies, HSTS, HTTP→HTTPS redirect |
+| `CSRF_TRUSTED_ORIGINS` (env) | empty | Comma-separated, e.g. `https://tracecraft.example.com` |
+
+Always on: `nosniff`, `same-origin` referrer policy, `SAMEORIGIN` frames, HTTP-only session cookie,
+styled **404 / 403 / 500** pages (shown when `DEBUG=False`).
 
 ---
 
 ## 🧪 Quality
 
-- ✅ **68 automated tests** (incl. 6 end-to-end journeys): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ **83 automated tests** (incl. 6 end-to-end journeys and page, auth and error-page checks): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
-- ✅ Every page checked for visitors, buyers, sellers and admins
+- ✅ **Responsive audit**: a headless-browser script opens all 175 pages as visitor, buyer, seller and admin at **390 px** (phone) and **768 px** (tablet) and checks HTTP status, horizontal overflow and JavaScript errors — all clean
+- ✅ Accessibility basics: skip-to-content link, visible keyboard focus, labelled icon buttons, `autocomplete` on sign-in forms, reduced-motion support
+- ✅ Link previews (Open Graph) on product pages
 
 ```bash
 python manage.py test
