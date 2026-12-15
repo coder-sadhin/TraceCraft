@@ -13,8 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="productimage",
             name="display_image",
-            field=models.ImageField(
-                blank=True, null=True, upload_to="products/certified/"
-            ),
+            field=models.ImageField(blank=True, null=True, upload_to="products/certified/"),
         ),
     ]

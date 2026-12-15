@@ -272,8 +272,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="chaintoken",
-            constraint=models.UniqueConstraint(
-                fields=("product", "network"), name="uq_token_product_network"
-            ),
+            constraint=models.UniqueConstraint(fields=("product", "network"), name="uq_token_product_network"),
         ),
     ]

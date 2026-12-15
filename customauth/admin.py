@@ -8,7 +8,6 @@ from django.urls import reverse
 
 from customauth.models import User, Profile
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -23,47 +22,44 @@ class ProfileInline(admin.StackedInline):
 
 @admin.register(User)
 class UserAdmin(UserAdmin):
-    ordering = ('email', )
+    ordering = ('email',)
     list_display = (
-        'id', 'email', 'username', 'role', 'verified_email', 'accepted_terms', 'read_terms',
-        'is_staff', 'is_superuser', 'is_active', 'date_joined', 'last_updated',
-        'last_login'
+        'id',
+        'email',
+        'username',
+        'role',
+        'verified_email',
+        'accepted_terms',
+        'read_terms',
+        'is_staff',
+        'is_superuser',
+        'is_active',
+        'date_joined',
+        'last_updated',
+        'last_login',
     )
     search_fields = ('email', 'username')
     list_filter = ('is_staff', 'is_superuser', 'is_active', 'verified_email')
-    readonly_fields = (
-        'email_token', 'last_login', 'last_updated', 'date_joined'
-    )
+    readonly_fields = ('email_token', 'last_login', 'last_updated', 'date_joined')
     list_display_links = ('id', 'email')
     fieldsets = (
         (None, {'fields': ('email', 'username', 'password')}),
         ('Marketplace', {'fields': ('role', 'suspended_until', 'suspension_reason')}),
         ('Permissions', {'fields': ('groups', 'user_permissions')}),
         ('Roles', {'fields': ('is_staff', 'is_superuser', 'is_active')}),
-        ('Additional', {'fields': (
-            'verified_email', 'email_token', 'accepted_terms', 'read_terms'
-        )}),
-        ('Dates', {'fields': ('last_login', 'last_updated', 'date_joined')})
+        ('Additional', {'fields': ('verified_email', 'email_token', 'accepted_terms', 'read_terms')}),
+        ('Dates', {'fields': ('last_login', 'last_updated', 'date_joined')}),
     )
-    add_fieldsets = (
-        (None, {
-            'classes': ('wide', ),
-            'fields': (
-                'email', 'password1', 'password2'
-            )
-        }),
-    )
+    add_fieldsets = ((None, {'classes': ('wide',), 'fields': ('email', 'password1', 'password2')}),)
 
-    inlines = (ProfileInline, )
+    inlines = (ProfileInline,)
 
 
 @admin.register(LogEntry)
 class LogEntryAdmin(admin.ModelAdmin):
     """Django Admin Log Entries"""
-    list_display = (
-        'action_time', 'user_link', 'content_type', 'object_link',
-        'action_flag', 'change_message'
-    )
+
+    list_display = ('action_time', 'user_link', 'content_type', 'object_link', 'action_flag', 'change_message')
     list_filter = ('action_flag', 'content_type')
     search_fields = ('user__email', 'object_repr', 'change_message')
 
@@ -103,8 +99,7 @@ class LogEntryAdmin(admin.ModelAdmin):
         else:
             try:
                 ct = obj.content_type
-                url = reverse(f'admin:{ct.app_label}_{ct.model}_change',
-                              args=[obj.object_id])
+                url = reverse(f'admin:{ct.app_label}_{ct.model}_change', args=[obj.object_id])
                 link = f'<a href="{url}">{escape(obj.object_repr)}</a>'
             except Exception as e:
                 logger.debug(e)

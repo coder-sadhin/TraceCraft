@@ -226,13 +226,13 @@ material for online scams (a real photo reused to sell a fake).
 **Pipeline** — `labels/watermark/imagemark.py`, `labels/image_index.py`, `labels/image_services.py`
 
 1. **Encode:** the 512² keyed cell pattern is resized to the photo's own size and added to its Cb
-   channel with texture masking (strength 6, PSNR ≈ 44 dB). A separate derived key keeps photo and
+   channel with texture masking × a chroma-safety mask (strength 5.5, PSNR ≈ 48 dB, SSIM 0.999, mean ΔE 0.5). A separate derived key keeps photo and
    label codes independent.
 2. **Find candidates:** a FLANN index of every original photo's SIFT descriptors (votes), plus
    outline-thumbnail similarity for whole-image copies of texture-less photos. Features are cached
    on disk and the index rebuilds automatically when photos change.
 3. **Match:** MAGSAC homography (crops, screenshots, phone photos) **or** a whole-image alignment
-   (scale + flat-border trimming + ECC affine refinement). Each match must pass a **colour test**, so
+   (scale + flat-border trimming, or multi-scale template matching for crops, then ECC affine refinement). Each match must pass a **colour test**, so
    look-alike photos in different colours are rejected.
 4. **Edit detection:** colour-calibrated, high-passed luminance and chroma differences far above the
    noise level form *edited regions* (heat-map). Edited regions are replaced by the original
@@ -249,14 +249,14 @@ material for online scams (a real photo reused to sell a fake).
 | ❌ Not a TraceCraft photo | no listing photo matches |
 | 🔄 Error | image too small to analyse |
 
-**Measured robustness** (8 product photos, 18 scenarios each, strength 6):
+**Measured robustness** (8 product photos, strength 5.5):
 
 | Scenario | Result |
 |---|---|
 | Download, resize 50% + JPEG 70, 12% crop, screenshot with borders, social media 1080 px JPEG 60 | 8/8 decoded, no false edits |
-| Phone photo of a screen | 7/8 (fails only on a completely texture-less render) |
+| Phone photo of a screen | 6/8 (fails only on completely smooth, texture-less renders) |
 | Sticker / text pasted on (≈ 7% of image) | edit detected 8/8, code still read 8/8 |
-| Unrelated images | 0 false codes in 264 trials |
+| Unrelated images | 0 false codes in 72 trials |
 
 **Safety properties:** a code is only accepted after Reed-Solomon and CRC checks and must exist in the
 certificate registry. Certificates keep a product snapshot and the original's path, so they still

@@ -10,12 +10,8 @@ class Command(BaseCommand):
     help = 'Renames the Project'
 
     def add_arguments(self, parser):
-        parser.add_argument(
-            'old', type=str, help="current project name"
-        )
-        parser.add_argument(
-            'new', type=str, help="new project name"
-        )
+        parser.add_argument('old', type=str, help="current project name")
+        parser.add_argument('new', type=str, help="new project name")
 
     def handle(self, *args, **options):
         old = options["old"]
@@ -25,9 +21,7 @@ class Command(BaseCommand):
         projectfiles = []
         managefile = os.path.join(base, "manage.py")
         projectfiles.append(managefile)
-        projectfiles += glob.glob(
-            os.path.join(base, old, "**", "*.py"), recursive=True
-        )
+        projectfiles += glob.glob(os.path.join(base, old, "**", "*.py"), recursive=True)
         for pythonfile in projectfiles:
             with open(pythonfile, 'r', encoding='utf-8') as file:
                 filedata = file.read()

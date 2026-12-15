@@ -213,7 +213,11 @@ def check_image(uploaded_file, request=None, source='web'):
     check.also_matches = list(
         ImageCertificate.objects.filter(pk__in=also).values_list('product_code', flat=True).distinct()
     )
-    edited = result.edited_fraction >= EDIT_THRESHOLD and bool(result.regions)
+    differences = result.edited_fraction >= EDIT_THRESHOLD and bool(result.regions)
+    # Only call a photo "edited" when we are sure it is that photo: its certificate was read, or the
+    # match is strong. A weak match with differences is reported as an uncertified copy instead.
+    edited = differences and (bool(result.code) or result.details.get('confident', False))
+    check.details['differences_seen'] = differences
     if result.status == 'error':
         check.status = ImageCheck.STATUS_ERROR
     elif result.status == 'not_found':
@@ -228,7 +232,7 @@ def check_image(uploaded_file, request=None, source='web'):
         check.status = ImageCheck.STATUS_UNCERTIFIED
     check.elapsed_ms = int((time.monotonic() - started) * 1000)
     check.image.save('check.jpg', ContentFile(_jpeg_bytes(imagemark.working_copy(rgb, 1600), 88)), save=False)
-    if edited and result.overlay is not None:
+    if differences and result.overlay is not None:
         check.overlay.save('edits.jpg', ContentFile(_jpeg_bytes(result.overlay, 88)), save=False)
     check.save()
     log_activity('image_check', request, product=check.product,

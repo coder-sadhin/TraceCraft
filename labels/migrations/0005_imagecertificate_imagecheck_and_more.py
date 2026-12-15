@@ -63,9 +63,7 @@ class Migration(migrations.Migration):
                 ("download_count", models.PositiveIntegerField(default=0)),
                 (
                     "created_at",
-                    models.DateTimeField(
-                        db_index=True, default=django.utils.timezone.now
-                    ),
+                    models.DateTimeField(db_index=True, default=django.utils.timezone.now),
                 ),
                 (
                     "downloaded_by",
@@ -131,9 +129,7 @@ class Migration(migrations.Migration):
                 ("image", models.ImageField(upload_to="image-checks/%Y/%m/")),
                 (
                     "overlay",
-                    models.ImageField(
-                        blank=True, null=True, upload_to="image-checks/%Y/%m/"
-                    ),
+                    models.ImageField(blank=True, null=True, upload_to="image-checks/%Y/%m/"),
                 ),
                 (
                     "matched_reference",
@@ -159,9 +155,7 @@ class Migration(migrations.Migration):
                 ("ip_address", models.GenericIPAddressField(blank=True, null=True)),
                 (
                     "created_at",
-                    models.DateTimeField(
-                        db_index=True, default=django.utils.timezone.now
-                    ),
+                    models.DateTimeField(db_index=True, default=django.utils.timezone.now),
                 ),
                 (
                     "certificate",

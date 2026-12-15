@@ -9,6 +9,7 @@ class LabelsConfig(AppConfig):
     def ready(self):
         from django.db.models.signals import post_save
 
+        from labels import checks  # noqa: F401  (registers deployment checks)
         from labels.image_services import on_product_image_saved
         from marketplace.models import ProductImage
 

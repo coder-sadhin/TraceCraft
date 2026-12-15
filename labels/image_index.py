@@ -26,7 +26,6 @@ from django.core.files.storage import default_storage
 from labels.watermark import imagemark
 
 logger = logging.getLogger(__name__)
-CACHE_DIR = Path(settings.MEDIA_ROOT) / 'cache' / 'image-index'
 MAX_CANDIDATES = 5
 _lock = threading.Lock()
 _state = {'signature': None, 'entries': [], 'flann': None, 'owners': None, 'thumbs': None}
@@ -52,13 +51,17 @@ def reference(reference_name, ref_id=None):
     return imagemark.Reference.build(ref_id if ref_id is not None else reference_name, load_original(reference_name))
 
 
+def cache_dir():
+    return Path(settings.MEDIA_ROOT) / 'cache' / 'image-index'
+
+
 def _entry(cert_id, reference_name):
     key = hashlib.sha1(reference_name.encode()).hexdigest()
     try:
         mtime = int(default_storage.get_modified_time(reference_name).timestamp())
     except Exception:
         mtime = 0
-    path = CACHE_DIR / f'{key}-{mtime}.npz'
+    path = cache_dir() / f'{key}-{mtime}.npz'
     if path.exists():
         try:
             d = np.load(path)
@@ -66,7 +69,7 @@ def _entry(cert_id, reference_name):
         except Exception:  # corrupt cache file: rebuild
             path.unlink(missing_ok=True)
     ref = reference(reference_name, cert_id)
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(path, pts=ref.pts, des=ref.des, thumb=ref.thumb, aspect=ref.aspect)
     return Entry(cert_id, reference_name, ref.pts, ref.des, ref.thumb, ref.aspect)
 

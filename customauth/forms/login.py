@@ -8,23 +8,28 @@ INPUT_CLASSES = (
 
 
 class LoginForm(forms.Form):
-    """ Custom login form """
+    """Custom login form"""
+
     email = forms.EmailField(
         label="Email",
         max_length=255,
-        widget=forms.EmailInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'email',
-            'placeholder': 'you@example.com',
-            'autofocus': True,
-        })
+        widget=forms.EmailInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'email',
+                'placeholder': 'you@example.com',
+                'autofocus': True,
+            }
+        ),
     )
     password = forms.CharField(
         label="Password",
         max_length=30,
-        widget=forms.PasswordInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'password',
-            'placeholder': '********',
-        })
+        widget=forms.PasswordInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'password',
+                'placeholder': '********',
+            }
+        ),
     )

@@ -77,8 +77,12 @@ class LedgerBlock(models.Model):
     ACTION_MINT = 'mint'
     ACTION_TRANSFER = 'transfer'
     ACTION_LABEL = 'label'
-    ACTION_CHOICES = [(ACTION_GENESIS, 'Genesis'), (ACTION_MINT, 'Mint'), (ACTION_TRANSFER, 'Transfer'),
-                      (ACTION_LABEL, 'Security label')]
+    ACTION_CHOICES = [
+        (ACTION_GENESIS, 'Genesis'),
+        (ACTION_MINT, 'Mint'),
+        (ACTION_TRANSFER, 'Transfer'),
+        (ACTION_LABEL, 'Security label'),
+    ]
 
     index = models.PositiveIntegerField(unique=True)
     timestamp = models.CharField(max_length=40)  # ISO string, hashed verbatim

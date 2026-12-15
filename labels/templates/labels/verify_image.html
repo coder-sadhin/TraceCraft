@@ -7,34 +7,49 @@
         {% include "labels/_verify_tabs.html" %}
         <h1 class="text-5xl sm:text-6xl font-semibold text-gray-900 leading-[1.05]">Is this photo <em class="not-italic text-indigo-600">real?</em></h1>
         <p class="text-gray-600 mt-5 text-lg leading-relaxed">Every photo on TraceCraft carries an invisible certificate. Found one of our photos on another website, in a chat or an ad? Upload it — we'll tell you which listing it comes from, who shared it, and whether it has been <strong class="text-gray-900">edited</strong>.</p>
-        <div class="mt-8 grid grid-cols-3 gap-2 sm:gap-3 text-center">
-            <div class="card p-3 sm:p-4"><p class="font-display text-2xl sm:text-3xl font-semibold">{{ certified_count }}</p><p class="text-xs text-gray-500">certified photos</p></div>
-            <div class="card p-3 sm:p-4"><i class="fas fa-crop-simple text-indigo-600"></i><p class="text-xs text-gray-500 mt-1">survives resizing, crops &amp; screenshots</p></div>
-            <div class="card p-3 sm:p-4"><i class="fas fa-pen-ruler text-indigo-600"></i><p class="text-xs text-gray-500 mt-1">highlights edited areas</p></div>
-        </div>
+        <ol class="mt-8 space-y-3 text-sm text-gray-700">
+            <li class="flex gap-3"><span class="w-7 h-7 rounded-full ink-bg text-white text-xs font-semibold flex items-center justify-center shrink-0">1</span><span><strong>Save or screenshot</strong> the photo you want to check.</span></li>
+            <li class="flex gap-3"><span class="w-7 h-7 rounded-full ink-bg text-white text-xs font-semibold flex items-center justify-center shrink-0">2</span><span><strong>Drop it here</strong>, choose the file, or simply <strong>paste it (Ctrl / ⌘ + V)</strong>.</span></li>
+            <li class="flex gap-3"><span class="w-7 h-7 rounded-full ink-bg text-white text-xs font-semibold flex items-center justify-center shrink-0">3</span><span>Get the answer in a few seconds — free, no account needed.</span></li>
+        </ol>
+        <p class="mt-6 text-xs text-gray-500"><i class="fas fa-certificate text-indigo-600 mr-1"></i>{{ certified_count }} certified photos · works with resized, cropped and compressed copies</p>
     </div>
-    <form method="post" enctype="multipart/form-data" class="card p-6 sm:p-8 shadow-xl shadow-gray-200/60" x-data="{ preview: '', busy: false }" @submit="busy = true">
+
+    <form method="post" enctype="multipart/form-data" class="card p-6 sm:p-8 shadow-xl shadow-gray-200/60" x-data="photoCheck()" x-init="init()" @submit="start($event)">
         {% csrf_token %}
-        <label class="block relative aspect-[4/3] rounded-3xl overflow-hidden cursor-pointer border-2 border-dashed transition" :class="preview ? 'border-transparent bg-gray-900' : 'border-gray-300 bg-gray-50 hover:border-indigo-400'">
+        <label class="block relative aspect-[4/3] rounded-3xl overflow-hidden cursor-pointer border-2 border-dashed transition"
+               :class="preview ? 'border-transparent bg-gray-900' : (dragging ? 'border-indigo-500 bg-indigo-50' : 'border-gray-300 bg-gray-50 hover:border-indigo-400')"
+               @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop($event)">
             <template x-if="!preview">
                 <span class="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
                     <span class="w-16 h-16 rounded-2xl ink-bg text-white flex items-center justify-center text-2xl shadow-lg"><i class="far fa-image"></i></span>
-                    <span class="font-semibold text-gray-900 mt-5">Choose or drop an image</span>
-                    <span class="text-sm text-gray-500 mt-1">JPG, PNG or WEBP · screenshots welcome</span>
+                    <span class="font-semibold text-gray-900 mt-5" x-text="dragging ? 'Drop the image here' : 'Drop, paste or choose an image'"></span>
+                    <span class="text-sm text-gray-500 mt-1">JPG, PNG or WEBP · up to 15 MB · screenshots welcome</span>
                 </span>
             </template>
             <img x-show="preview" :src="preview" class="absolute inset-0 w-full h-full object-contain" alt="">
-            <div x-show="busy" x-cloak class="absolute inset-0 bg-black/45">
-                <div class="absolute left-[6%] right-[6%] h-1 rounded-full bg-indigo-400 shadow-[0_0_24px_6px_rgba(210,118,80,.8)] animate-scan"></div>
-                <p class="absolute bottom-5 inset-x-0 text-center text-white text-sm font-semibold"><i class="fas fa-circle-notch fa-spin mr-2"></i>Searching listings &amp; reading the certificate…</p>
+            <div x-show="busy" x-cloak class="absolute inset-0 bg-black/55 flex items-end">
+                <div class="absolute left-[6%] right-[6%] top-[10%] h-1 rounded-full bg-indigo-400 shadow-[0_0_24px_6px_rgba(210,118,80,.8)] animate-scan"></div>
+                <ul class="w-full p-5 space-y-1.5 text-sm text-white">
+                    <template x-for="(s, i) in steps" :key="i">
+                        <li class="flex items-center gap-2" :class="i <= step ? 'opacity-100' : 'opacity-40'">
+                            <i class="fas w-4" :class="i < step ? 'fa-check text-emerald-300' : (i === step ? 'fa-circle-notch fa-spin' : 'fa-circle text-[6px]')"></i><span x-text="s"></span>
+                        </li>
+                    </template>
+                </ul>
             </div>
-            <input type="file" name="image" accept="image/*" required class="hidden" @change="const f=$event.target.files[0]; if (f) preview = URL.createObjectURL(f)">
+            <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="hidden" x-ref="file" @change="pick($event.target.files[0])">
         </label>
-        <button class="btn-primary w-full py-3.5 mt-5 text-base" :disabled="!preview || busy" :class="(!preview || busy) && 'opacity-60 cursor-not-allowed'">
+        <div class="flex items-center justify-between gap-3 mt-3 text-xs text-gray-500" x-show="name" x-cloak>
+            <span class="truncate"><i class="far fa-file-image mr-1"></i><span x-text="name"></span></span>
+            <button type="button" @click="clear()" class="text-gray-500 hover:text-red-600 shrink-0"><i class="fas fa-times mr-1"></i>Remove</button>
+        </div>
+        <p x-show="error" x-cloak class="mt-3 text-sm text-red-600" x-text="error"></p>
+        <button class="btn-primary w-full py-3.5 mt-4 text-base" :disabled="!preview || busy" :class="(!preview || busy) && 'opacity-60 cursor-not-allowed'">
             <span x-show="!busy"><i class="fas fa-magnifying-glass"></i> Check this photo</span>
             <span x-show="busy" x-cloak><i class="fas fa-circle-notch fa-spin"></i> Checking…</span>
         </button>
-        <p class="text-xs text-gray-500 text-center mt-3"><i class="fas fa-lock mr-1"></i>The uploaded image is kept with the check record to help fight fraud.</p>
+        <p class="text-xs text-gray-500 text-center mt-3"><i class="fas fa-lock mr-1"></i>The image is kept with the check record to help fight fraud.</p>
     </form>
 </div>
 </section>
@@ -44,4 +59,44 @@
     <div class="card p-6"><p class="text-amber-600 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i> Uncertified copy</p><p class="text-sm text-gray-600 mt-2">Matches a listing photo but carries no certificate — it did not come from our website.</p></div>
     <div class="card p-6"><p class="text-red-600 font-semibold"><i class="fas fa-circle-xmark mr-1"></i> Not a TraceCraft photo</p><p class="text-sm text-gray-600 mt-2">Not found in our listings. For a physical piece, check its <a href="{% url 'labels:verify' %}" class="underline">security label</a>.</p></div>
 </section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function photoCheck() {
+    const OK = ['image/jpeg', 'image/png', 'image/webp'];
+    return {
+        preview: '', name: '', error: '', busy: false, dragging: false, step: 0,
+        steps: ['Searching all TraceCraft listings', 'Reading the invisible certificate', 'Checking for edited areas'],
+        init() {
+            window.addEventListener('paste', (e) => {
+                const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+                if (item) { e.preventDefault(); this.pick(item.getAsFile(), 'pasted-image.png'); }
+            });
+        },
+        drop(e) { this.dragging = false; this.pick(e.dataTransfer.files[0]); },
+        pick(file, fallbackName) {
+            this.error = '';
+            if (!file) return;
+            if (!OK.includes(file.type)) { this.error = 'Please use a JPG, PNG or WEBP image (iPhone HEIC photos: share as JPG or take a screenshot).'; return; }
+            if (file.size > 15 * 1024 * 1024) { this.error = 'That image is larger than 15 MB.'; return; }
+            try {  // put dropped / pasted files into the real form field
+                const dt = new DataTransfer();
+                dt.items.add(new File([file], file.name || fallbackName || 'image.png', { type: file.type }));
+                this.$refs.file.files = dt.files;
+            } catch (err) { /* very old browsers: only the file picker works, which already set the field */ }
+            if (this.preview) URL.revokeObjectURL(this.preview);
+            this.preview = URL.createObjectURL(file);
+            this.name = (file.name || fallbackName || 'image') + ' · ' + (file.size / 1024 / 1024).toFixed(1) + ' MB';
+        },
+        clear() { this.preview = ''; this.name = ''; this.$refs.file.value = ''; },
+        start(e) {
+            if (!this.$refs.file.files.length) { e.preventDefault(); this.error = 'Please choose an image first.'; return; }
+            this.busy = true;
+            const tick = () => { if (this.step < this.steps.length - 1) { this.step++; setTimeout(tick, 1100); } };
+            setTimeout(tick, 900);
+        },
+    };
+}
+</script>
 {% endblock %}

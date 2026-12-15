@@ -57,6 +57,7 @@
                         <a href="{% url 'dashboard:dashboard' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-gauge w-4 text-gray-400"></i> Dashboard</a>
                         <a href="{% url 'products:my_products' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-box w-4 text-gray-400"></i> My items</a>
                         <a href="{% url 'labels:studio' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-shield-halved w-4 text-gray-400"></i> Security labels</a>
+                        <a href="{% url 'labels:my_photos' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="far fa-images w-4 text-gray-400"></i> Certified photos</a>
                         <a href="{% url 'orders:my_orders' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-bag-shopping w-4 text-gray-400"></i> Orders</a>
                         <a href="{% url 'orders:my_sales' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-cash-register w-4 text-gray-400"></i> Sales</a>
                         <a href="{% url 'royalties:dashboard' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-700 hover:bg-gray-50"><i class="fas fa-coins w-4 text-gray-400"></i> Royalties</a>
@@ -83,6 +84,7 @@
                         <a href="{% url 'main:authenticity' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">How it works</a>
                         <a href="{% url 'main:potters' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Potters</a>
                         <a href="{% url 'labels:verify' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Verify a label</a>
+                        <a href="{% url 'labels:verify_image' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Check a photo</a>
                         {% if u.is_authenticated %}<a href="{% url 'products:list' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Sell</a>{% else %}<a href="{% url 'customauth:login' %}" class="block px-3 py-2 rounded-xl hover:bg-gray-50">Sign in</a>{% endif %}
                     </div>
                 </div>
@@ -135,6 +137,7 @@
                 <ul class="space-y-2.5 text-sm">
                     <li><a href="{% url 'main:authenticity' %}" class="hover:text-white transition">How authenticity works</a></li>
                     <li><a href="{% url 'labels:verify' %}" class="hover:text-white transition">Verify a label</a></li>
+                    <li><a href="{% url 'labels:verify_image' %}" class="hover:text-white transition">Check a photo</a></li>
                     <li><a href="{% url 'main:authenticity' %}#blockchain" class="hover:text-white transition">Blockchain records</a></li>
                 </ul>
             </div>

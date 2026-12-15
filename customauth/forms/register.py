@@ -11,54 +11,65 @@ INPUT_CLASSES = (
 
 
 class RegisterForm(forms.Form):
-    """ Custom registration form """
+    """Custom registration form"""
+
     name = forms.CharField(
         label="Name",
         max_length=255,
-        widget=forms.TextInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'name',
-            'placeholder': 'Name',
-            'autofocus': True,
-        })
+        widget=forms.TextInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'name',
+                'placeholder': 'Name',
+                'autofocus': True,
+            }
+        ),
     )
     username = forms.RegexField(
         label="Username",
         regex=r'^[A-Za-z0-9_.-]{3,80}$',
         max_length=80,
         error_messages={'invalid': '3–80 letters, numbers, dots, dashes or underscores.'},
-        widget=forms.TextInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'username',
-            'placeholder': 'your_shop_name',
-        })
+        widget=forms.TextInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'username',
+                'placeholder': 'your_shop_name',
+            }
+        ),
     )
     email = forms.EmailField(
         label="Email",
         max_length=255,
-        widget=forms.EmailInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'email',
-            'placeholder': 'you@example.com',
-        })
+        widget=forms.EmailInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'email',
+                'placeholder': 'you@example.com',
+            }
+        ),
     )
     password = forms.CharField(
         label="Password",
         max_length=30,
-        widget=forms.PasswordInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'password',
-            'placeholder': '**********',
-        })
+        widget=forms.PasswordInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'password',
+                'placeholder': '**********',
+            }
+        ),
     )
     confirm_password = forms.CharField(
         label="Confirm Password",
         max_length=30,
-        widget=forms.PasswordInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'confirm_password',
-            'placeholder': '**********',
-        })
+        widget=forms.PasswordInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'confirm_password',
+                'placeholder': '**********',
+            }
+        ),
     )
 
     def clean_username(self):

@@ -4,7 +4,6 @@ from django.urls import reverse
 
 from customauth.models import User
 
-
 PASSWORD = 'S0me-Strong-Passw0rd!'
 
 
@@ -46,8 +45,13 @@ class LoginTests(TestCase):
 
 class RegisterTests(TestCase):
     def _data(self, **kw):
-        data = {'name': 'Alice', 'username': 'alice', 'email': 'a@example.com',
-                'password': PASSWORD, 'confirm_password': PASSWORD}
+        data = {
+            'name': 'Alice',
+            'username': 'alice',
+            'email': 'a@example.com',
+            'password': PASSWORD,
+            'confirm_password': PASSWORD,
+        }
         data.update(kw)
         return data
 

@@ -14,7 +14,7 @@
 [![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-![Tests](https://img.shields.io/badge/tests-51%20passing-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-68%20passing-2ea44f?style=flat-square)
 ![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
 ![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
 ![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
@@ -262,13 +262,17 @@ flowchart LR
 | ⬇️ **Personal downloads** | *Download certified photo* on every product page: each copy's code records **who** downloaded it and **when** (EXIF provenance included). The potter, owner and admins can download **all photos as a ZIP**. |
 | 🔍 **Verify anything** | Survives resizing, JPEG, crops, screenshots and social-media recompression. **Detects edited regions** (price tags, stickers) and still reads the code. |
 | 🛡️ **Safe** | Separate `98…` code namespace and key, look-alike protection (colour test + the code decides), downloader identity private, rate-limited downloads, certificates survive deleted photos and listings |
+| 🙂 **Easy to use** | Drag & drop, **paste a screenshot (Ctrl/⌘ + V)** or pick a file; live progress steps; a plain-language checklist and *What should I do?* advice; side-by-side comparison with edited areas in red; copy/share the result link |
+| 🗂️ **My certified photos** | Members see every copy they downloaded, how often each was checked, and can re-download it |
 | 🧑‍💼 **Admin** | *Security labels → Certified images*: coverage, downloads, checks, flagged edits, one-click back-fill (`python manage.py certify_images`) |
 
 | Scenario (8 photos each) | Result |
 | --- | :-: |
-| Download · resize + JPEG 70 · 12% crop · padded screenshot · social media 1080 px | **8/8** |
+| Download · resize + JPEG 70 · 12% crop · padded screenshot · social media 1080 px | **8/8**, no false edits |
 | Sticker pasted on the photo | edit found **8/8**, code read **8/8** |
-| Unrelated images | **0** false codes / 264 |
+| Phone photo of a screen | **6/8** (misses only completely smooth, texture-less renders) |
+| Unrelated images | **0** false codes / 72 |
+| Invisibility | PSNR **≈ 48 dB**, SSIM **0.999**, mean ΔE **0.5** |
 
 ```bash
 curl -F "image=@found_online.jpg" http://127.0.0.1:8000/api/images/verify/
@@ -404,7 +408,7 @@ curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/lab
 | `python manage.py label_codec benchmark --n 40` | Quick robustness benchmark |
 | `python manage.py label_evaluate` | Full evaluation → `docs/evaluation/` |
 | `python manage.py certify_images` | Certify photos uploaded before the feature |
-| `python manage.py test` | 51 automated tests |
+| `python manage.py test` | 68 automated tests |
 
 ---
 
@@ -443,7 +447,7 @@ TraceCraft/
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `LABEL_SECRET` (env) | dev value | 🔐 Scrambles the hidden code. **Set once and never change it**: printed labels only decode with the secret they were made with. |
+| `LABEL_SECRET` (env) | dev value | 🔐 Scrambles the hidden code. **Set once and never change it**: printed labels only decode with the secret they were made with. Production (`DEBUG=False`) shows warning `labels.W001` while the dev value is still in use. |
 | `BLOCKCHAIN_MODE` (env) | `local` | Initial network; switch later in the admin |
 | `BLOCKCHAIN_RPC_URL` (env) | `http://127.0.0.1:8545` | Ganache / Ethereum node |
 | `SITE_URL` (env) | `http://127.0.0.1:8000` | Used in QR codes & metadata |
@@ -453,7 +457,7 @@ TraceCraft/
 
 ## 🧪 Quality
 
-- ✅ **51 automated tests** (incl. 6 end-to-end journeys): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ **68 automated tests** (incl. 6 end-to-end journeys): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
 - ✅ Every page checked for visitors, buyers, sellers and admins
 

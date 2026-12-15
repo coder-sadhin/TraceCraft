@@ -23,8 +23,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="user",
             name="password_reset_token_created_at",
-            field=models.DateTimeField(
-                blank=True, null=True, verbose_name="password reset token created at"
-            ),
+            field=models.DateTimeField(blank=True, null=True, verbose_name="password reset token created at"),
         ),
     ]

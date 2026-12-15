@@ -3,7 +3,6 @@ from .logout import user_logout
 from .profile import ProfileView, UserProfileView, change_password, delete_account
 from .register import RegisterView, confirm_email
 
-
 __all__ = [
     'LoginView',
     'user_logout',

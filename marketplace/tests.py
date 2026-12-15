@@ -25,11 +25,17 @@ class MarketplaceFlowTests(TestCase):
         ChainConfig.objects.create(pk=1, mode='local')
         self.admin = User.objects.create_superuser(email='admin@example.com', password=PASSWORD, username='admin')
         mk = lambda name: User.objects.create_user(  # noqa: E731
-            email=f'{name}@example.com', password=PASSWORD, username=name, verified_email=True)
+            email=f'{name}@example.com', password=PASSWORD, username=name, verified_email=True
+        )
         self.potter, self.buyer, self.collector = mk('potter'), mk('buyer'), mk('collector')
         self.product = Product.objects.create(
-            unique_code='TC-TEST-1', name='Tea Bowl', creator=self.potter, current_owner=self.potter,
-            current_price=Decimal('10000'), royalty_percentage=Decimal('10'))
+            unique_code='TC-TEST-1',
+            name='Tea Bowl',
+            creator=self.potter,
+            current_owner=self.potter,
+            current_price=Decimal('10000'),
+            royalty_percentage=Decimal('10'),
+        )
 
     def buy(self, product, buyer):
         t = services.start_checkout(product, buyer)

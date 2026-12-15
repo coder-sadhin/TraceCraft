@@ -18,7 +18,7 @@
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10">
     <!-- GALLERY -->
-    <div class="lg:col-span-7" x-data="{ i: 0, photos: [{% for g in gallery %}{ url: '{{ g.url }}', dl: '{% url 'labels:download_image' product.unique_code g.id %}', cert: {{ g.certified|yesno:'true,false' }} }{% if not forloop.last %}, {% endif %}{% endfor %}] }">
+    <div class="lg:col-span-7" x-data="{ i: 0, toast: false, photos: [{% for g in gallery %}{ url: '{{ g.url }}', dl: '{% url 'labels:download_image' product.unique_code g.id %}', cert: {{ g.certified|yesno:'true,false' }} }{% if not forloop.last %}, {% endif %}{% endfor %}] }">
         <div class="relative aspect-square rounded-[2rem] overflow-hidden bg-gray-100 group">
             {% if gallery %}<img :src="photos[i].url" src="{{ gallery.0.url }}" alt="{{ product.name }}" class="w-full h-full object-cover">
             {% else %}<div class="w-full h-full flex items-center justify-center text-gray-300"><i class="fas fa-image text-7xl"></i></div>{% endif %}
@@ -27,9 +27,13 @@
                 {% if chain_token.is_minted %}<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/90 text-purple-700 backdrop-blur"><i class="fas fa-link"></i> Token #{{ chain_token.token_id }}</span>{% endif %}
             </div>
             {% if gallery %}
-            <a :href="photos[i].dl" href="{% url 'labels:download_image' product.unique_code gallery.0.id %}" class="absolute bottom-4 right-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-sm font-semibold text-gray-900 shadow-lg hover:bg-white transition" title="Download a certified copy of this photo">
+            <a :href="photos[i].dl" href="{% url 'labels:download_image' product.unique_code gallery.0.id %}" @click="toast = photos[i].cert; setTimeout(() => toast = false, 7000)" class="absolute bottom-4 right-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-sm font-semibold text-gray-900 shadow-lg hover:bg-white transition" title="Download a certified copy of this photo">
                 <i class="fas fa-download"></i> <span x-text="photos[i].cert ? 'Certified photo' : 'Download photo'">Certified photo</span>
             </a>
+            <div x-show="toast" x-cloak x-transition class="absolute left-4 right-4 bottom-20 sm:left-auto sm:w-80 rounded-2xl bg-gray-900/95 text-white p-4 text-sm shadow-xl">
+                <p class="font-semibold"><i class="fas fa-certificate text-indigo-300 mr-1"></i> Your certified copy is downloading</p>
+                <p class="text-white/80 mt-1 text-xs leading-relaxed">It carries a personal invisible certificate. Anyone can confirm it on the photo-check page.{% if request.user.is_authenticated %} Find it later in <a href="{% url 'labels:my_photos' %}" class="underline">My certified photos</a>.{% endif %}</p>
+            </div>
             {% endif %}
         </div>
         {% if gallery|length > 1 %}

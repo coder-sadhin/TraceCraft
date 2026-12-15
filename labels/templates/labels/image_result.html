@@ -33,6 +33,37 @@
     </div>
     {% endwith %}
 
+    <div class="grid md:grid-cols-5 gap-6 mt-6">
+        <div class="md:col-span-2 card p-6">
+            <h2 class="font-sans font-semibold text-gray-900 mb-4">What we checked</h2>
+            <ul class="space-y-3 text-sm">
+                {% for label, ok in checklist %}
+                <li class="flex items-center gap-3">
+                    {% if ok is None %}<span class="w-7 h-7 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center"><i class="fas fa-minus text-xs"></i></span>
+                    {% elif ok %}<span class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center"><i class="fas fa-check text-xs"></i></span>
+                    {% else %}<span class="w-7 h-7 rounded-full bg-red-100 text-red-600 flex items-center justify-center"><i class="fas fa-xmark text-xs"></i></span>{% endif %}
+                    <span class="{% if ok is None %}text-gray-400{% else %}text-gray-800{% endif %}">{{ label }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% if advice %}
+        <div class="md:col-span-3 card p-6 {% if check.status == 'certified' %}border-emerald-200{% elif check.status == 'not_found' or check.status == 'unknown_code' %}border-red-200{% else %}border-amber-200{% endif %}">
+            <h2 class="font-sans font-semibold text-gray-900"><i class="fas fa-lightbulb text-amber-500 mr-2"></i>What should I do? · {{ advice.0 }}</h2>
+            <p class="text-sm text-gray-600 mt-2 leading-relaxed">{{ advice.1 }}</p>
+            {% if check.status == 'uncertified' and check.details.differences_seen %}<p class="text-xs text-amber-700 mt-2"><i class="fas fa-circle-info mr-1"></i>We also noticed some differences from the official photo (highlighted below).</p>{% endif %}
+            <div class="flex flex-wrap gap-2 mt-4" x-data="{ copied: false }">
+                <button type="button" class="btn-secondary text-sm" @click="navigator.clipboard.writeText(location.href).then(() => { copied = true; setTimeout(() => copied = false, 2000) })"><i class="fas" :class="copied ? 'fa-check text-emerald-600' : 'fa-link'"></i> <span x-text="copied ? 'Link copied' : 'Copy result link'"></span></button>
+                <button type="button" class="btn-secondary text-sm" x-show="!!navigator.share" @click="navigator.share({ title: 'TraceCraft photo check', text: '{{ check.get_status_display|escapejs }}', url: location.href })"><i class="fas fa-share-nodes"></i> Share</button>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if photo_removed %}
+    <div class="card p-5 mt-6 text-sm text-gray-600"><i class="fas fa-box-archive mr-2 text-gray-400"></i>This photo was certified for the listing below but is no longer shown on it.</div>
+    {% endif %}
+
     {% if official %}
     <div class="card p-6 mt-6" x-data="{ view: '{% if check.overlay %}edits{% else %}yours{% endif %}' }">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">

@@ -16,6 +16,8 @@ urlpatterns = [
         name='download_image',
     ),
     path('products/<str:product_code>/photos/download-all/', image_views.download_all, name='download_all_images'),
+    path('labels/my-photos/', image_views.my_photos, name='my_photos'),
+    path('labels/my-photos/<str:code>/download/', image_views.my_photo_download, name='my_photo_download'),
     # label studio (sellers)
     path('labels/', views.studio, name='studio'),
     path('labels/issue/<str:product_code>/', views.issue, name='issue'),

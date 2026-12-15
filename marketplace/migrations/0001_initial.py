@@ -62,15 +62,11 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "platform_fee_percent",
-                    models.DecimalField(
-                        decimal_places=2, default=Decimal("3.00"), max_digits=5
-                    ),
+                    models.DecimalField(decimal_places=2, default=Decimal("3.00"), max_digits=5),
                 ),
                 (
                     "default_royalty_percent",
-                    models.DecimalField(
-                        decimal_places=2, default=Decimal("5.00"), max_digits=5
-                    ),
+                    models.DecimalField(decimal_places=2, default=Decimal("5.00"), max_digits=5),
                 ),
                 ("updated_at", models.DateTimeField(auto_now=True)),
             ],
@@ -130,15 +126,11 @@ class Migration(migrations.Migration):
                 ("current_price", models.DecimalField(decimal_places=2, max_digits=10)),
                 (
                     "original_price",
-                    models.DecimalField(
-                        blank=True, decimal_places=2, max_digits=10, null=True
-                    ),
+                    models.DecimalField(blank=True, decimal_places=2, max_digits=10, null=True),
                 ),
                 (
                     "royalty_percentage",
-                    models.DecimalField(
-                        decimal_places=2, default=Decimal("5.00"), max_digits=5
-                    ),
+                    models.DecimalField(decimal_places=2, default=Decimal("5.00"), max_digits=5),
                 ),
                 (
                     "condition",
@@ -275,9 +267,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "platform_fee_percentage",
-                    models.DecimalField(
-                        decimal_places=2, default=Decimal("3.00"), max_digits=5
-                    ),
+                    models.DecimalField(decimal_places=2, default=Decimal("3.00"), max_digits=5),
                 ),
                 (
                     "payment_receipt",
@@ -381,9 +371,7 @@ class Migration(migrations.Migration):
                 ("activity_data", models.JSONField(blank=True, default=dict)),
                 (
                     "created_at",
-                    models.DateTimeField(
-                        db_index=True, default=django.utils.timezone.now
-                    ),
+                    models.DateTimeField(db_index=True, default=django.utils.timezone.now),
                 ),
                 (
                     "product",
@@ -528,11 +516,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ["-created_at"],
-                "constraints": [
-                    models.UniqueConstraint(
-                        fields=("product", "user"), name="unique_review"
-                    )
-                ],
+                "constraints": [models.UniqueConstraint(fields=("product", "user"), name="unique_review")],
             },
         ),
         migrations.CreateModel(
@@ -567,11 +551,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ["-created_at"],
-                "constraints": [
-                    models.UniqueConstraint(
-                        fields=("user", "product"), name="uq_user_product_wishlist"
-                    )
-                ],
+                "constraints": [models.UniqueConstraint(fields=("user", "product"), name="uq_user_product_wishlist")],
             },
         ),
     ]

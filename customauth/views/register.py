@@ -34,24 +34,17 @@ class RegisterView(View):
             # Generate token and create user
             token = str(uuid.uuid4())
             user = User.objects.create_user(
-                email=email,
-                password=password,
-                username=username,
-                is_active=False,
-                email_token=token
+                email=email, password=password, username=username, is_active=False, email_token=token
             )
             user.profile.name = name
             user.profile.save()
 
             # Build confirmation link
-            confirm_url = request.build_absolute_uri(
-                reverse('customauth:confirm_email', kwargs={'token': token})
-            )
+            confirm_url = request.build_absolute_uri(reverse('customauth:confirm_email', kwargs={'token': token}))
 
             # Send confirmation email
             send_confirmation_email(confirm_url, user)
-            log_activity('register', request, user=user,
-                         data={'username': username, 'email': email})
+            log_activity('register', request, user=user, data={'username': username, 'email': email})
 
             messages.success(request, 'Please check your email to confirm your account.')
             return redirect('customauth:login')

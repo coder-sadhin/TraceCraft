@@ -1,16 +1,22 @@
-"""Procedural ceramic illustrations for seed data (Pillow only, no numpy).
+"""Procedural ceramic product photos for seed data.
 
 Vessels are drawn like a pot on a wheel: a profile curve r(t) gives the
 radius at each height, and every row is filled with a pre-shaded strip so the
-body looks round and glazed. Good enough for demo data; replace with real
-photos through the product edit page.
+body looks round and glazed. The scene imitates studio product photography:
+a wooden tabletop meeting a softly lit wall (slightly out of focus), a soft
+contact shadow, then photographic grain, vignetting and a warm grade.
+Replace with real photos through the product edit page.
 """
 
 import io
 import math
 import random
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+WOODS = [((176, 128, 86), (138, 92, 58)), ((206, 170, 128), (170, 128, 88)), ((120, 84, 58), (86, 58, 40))]
+HORIZON = 0.64  # where the table meets the wall
 
 SIZE = 1200  # render size, downsampled to OUT for anti-aliasing
 OUT = 700
@@ -82,13 +88,59 @@ def _radius(points, t):
     return points[-1][1]
 
 
-def _background(bg):
+def _wood(w, h, rnd, top_view=False):
+    """Oak / walnut / ash tabletop: long uneven grain streaks, thin grain lines, per-plank tone."""
+    light, dark = WOODS[rnd.randrange(len(WOODS))]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    if not top_view:  # perspective: planks run away from the camera and converge
+        xx = (xx - w / 2) / (0.3 + 0.7 * yy / h) + w / 2
+    nrng = np.random.default_rng(rnd.randrange(1 << 30))
+    plank_w = 230.0
+    plank = np.floor(xx / plank_w)
+    tone = (np.sin(plank * 12.9898) * 43758.5453) % 1.0  # stable pseudo-random tone per plank
+    # long streaks: noise stretched along the plank direction
+    streak = Image.fromarray((nrng.random((h // 4 + 1, w // 2 + 1)) * 255).astype(np.uint8))
+    streak = streak.resize((w, h), Image.BICUBIC).filter(ImageFilter.GaussianBlur(1))
+    streak = np.asarray(streak, np.float32) / 255
+    warp = np.asarray(Image.fromarray((nrng.random((6, 10)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC),
+                      np.float32) / 255  # fmt: skip
+    lines = (np.sin(xx / 2.6 + warp * 22.0) * 0.5 + 0.5) ** 6  # thin, irregular grain lines
+    k = 0.28 * streak + 0.22 * lines + 0.30 * tone
+    seams = (np.abs((xx % plank_w) - plank_w / 2) > plank_w / 2 - 1.2).astype(np.float32) * 0.25
+    k = np.clip(k + seams, 0, 1)[..., None]
+    return np.array(light, np.float32) * (1 - k) + np.array(dark, np.float32) * k
+
+
+def _background(bg, rnd=None, top_view=False):
+    rnd = rnd or random.Random(0)
     top, bottom = bg
-    img = Image.new('RGB', (SIZE, SIZE))
-    d = ImageDraw.Draw(img)
-    for y in range(SIZE):
-        d.line([(0, y), (SIZE, y)], fill=_mix(top, bottom, y / SIZE))
-    return img
+    if top_view:
+        arr = _wood(SIZE, SIZE, rnd, top_view=True)
+    else:
+        yy = np.linspace(0, 1, SIZE, dtype=np.float32)[:, None, None]
+        wall = np.array(top, np.float32) * (1 - yy) + np.array(bottom, np.float32) * yy
+        wall = np.repeat(wall, SIZE, axis=1)
+        h = int(SIZE * HORIZON)
+        table = _wood(SIZE, SIZE - h, rnd)
+        table *= np.linspace(0.82, 1.0, SIZE - h, dtype=np.float32)[:, None, None]  # light falls off backwards
+        arr = wall.copy()
+        arr[h:] = table
+        arr[h - 3 : h + 2] *= 0.88  # soft edge where table meets wall
+    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+    return img.filter(ImageFilter.GaussianBlur(3.5))  # shallow depth of field
+
+
+def _photo_finish(img, rnd):
+    """Vignette, warm grade and sensor grain, like a real product photo."""
+    arr = np.asarray(img, np.float32)
+    h, w = arr.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    d = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2))
+    arr *= (1 - 0.16 * np.clip(d - 0.35, 0, 1) ** 1.6)[..., None]
+    arr *= np.array([1.02, 1.0, 0.97], np.float32)
+    nrng = np.random.default_rng(rnd.randrange(1 << 30))
+    arr += nrng.normal(0, 2.2, arr.shape).astype(np.float32)
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
 
 def _vessel(img, shape, glaze, rnd, base_y=0.86):
@@ -154,17 +206,18 @@ def _vessel(img, shape, glaze, rnd, base_y=0.86):
             y = top + t * H
             s = rnd.choice([1, 2, 2, 3])
             d.ellipse([x, y, x + s, y + s], fill=glaze.get('speckle_color', (70, 50, 40)))
-    if glaze.get('crackle'):
-        for _ in range(70):
-            t = rnd.random() * 0.9
+    if glaze.get('crackle'):  # fine crackle, kept inside the body
+        for _ in range(160):
+            t = 0.04 + rnd.random() * 0.86
             r = _radius(points, t) * scale * 0.9
             x, y = cx + rnd.uniform(-r, r), top + t * H
             pts = [(x, y)]
-            for _ in range(rnd.randint(3, 6)):
-                x += rnd.uniform(-35, 35)
-                y += rnd.uniform(-25, 25)
+            for _ in range(rnd.randint(2, 4)):
+                y = min(max(y + rnd.uniform(-14, 14), top + 0.04 * H), top + 0.9 * H)
+                rr = _radius(points, (y - top) / H) * scale * 0.9
+                x = min(max(x + rnd.uniform(-18, 18), cx - rr), cx + rr)
                 pts.append((x, y))
-            d.line(pts, fill=(25, 22, 20), width=2)
+            d.line(pts, fill=(70, 64, 58), width=1)
     return top, H, cx
 
 
@@ -237,8 +290,8 @@ def _tiles(img, glaze, rnd):
 def render(spec, seed=0):
     """spec = {'shape': ..., 'glaze': {...}, 'bg': ((r,g,b),(r,g,b))} -> JPEG bytes."""
     rnd = random.Random(seed)
-    img = _background(spec.get('bg', ((246, 243, 238), (222, 216, 207))))
     shape, glaze = spec['shape'], spec['glaze']
+    img = _background(spec.get('bg', ((246, 243, 238), (222, 216, 207))), rnd, top_view=shape in ('plate', 'tiles'))
     if shape == 'plate':
         _plate(img, glaze, rnd, spec.get('pattern', 'rings'))
     elif shape == 'tiles':
@@ -254,7 +307,7 @@ def render(spec, seed=0):
             d.ellipse(
                 [cx - 30, top - 55, cx + 30, top - 5], fill=_mix(glaze.get('over') or glaze['body'], (0, 0, 0), 0.2)
             )
-    img = img.resize((OUT, OUT), Image.LANCZOS).filter(ImageFilter.SMOOTH_MORE)
+    img = _photo_finish(img.resize((OUT, OUT), Image.LANCZOS), rnd)
     buf = io.BytesIO()
     img.save(buf, format='JPEG', quality=88)
     return buf.getvalue()

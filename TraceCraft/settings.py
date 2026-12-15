@@ -1,10 +1,18 @@
-
 import os
 
 from .local_settings import (
-    SECRET_KEY, DEBUG, ALLOWED_HOSTS, DB_CONFIG,
-    TEMPLATES_DIR, STATICFILES_DIR, STATIC_DIR, MEDIA_DIR, LOGS_DIR,
-    EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL,
+    SECRET_KEY,
+    DEBUG,
+    ALLOWED_HOSTS,
+    DB_CONFIG,
+    TEMPLATES_DIR,
+    STATICFILES_DIR,
+    STATIC_DIR,
+    MEDIA_DIR,
+    LOGS_DIR,
+    EMAIL_HOST_USER,
+    EMAIL_HOST_PASSWORD,
+    DEFAULT_FROM_EMAIL,
     SITE_NAME,
 )
 from TraceCraft.logging import LOGGING
@@ -45,8 +53,7 @@ DJANGO_APPS = [
     'django_extensions',
 ]
 
-THIRD_PARTY_APPS = [
-]
+THIRD_PARTY_APPS = []
 
 LOCAL_APPS = [
     'customauth.apps.CustomauthConfig',
@@ -75,7 +82,9 @@ ROOT_URLCONF = 'TraceCraft.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [TEMPLATES_DIR, ],
+        'DIRS': [
+            TEMPLATES_DIR,
+        ],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -98,9 +107,7 @@ AUTH_USER_MODEL = 'customauth.User'
 # Database
 # https://docs.djangoproject.com/en/4.0/ref/settings/#databases
 
-DATABASES = {
-    'default': DB_CONFIG
-}
+DATABASES = {'default': DB_CONFIG}
 
 
 # Password validation
@@ -108,20 +115,16 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.'
-                'UserAttributeSimilarityValidator',
+        'NAME': 'django.contrib.auth.password_validation.' 'UserAttributeSimilarityValidator',
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.'
-                'MinimumLengthValidator',
+        'NAME': 'django.contrib.auth.password_validation.' 'MinimumLengthValidator',
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.'
-                'CommonPasswordValidator',
+        'NAME': 'django.contrib.auth.password_validation.' 'CommonPasswordValidator',
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.'
-                'NumericPasswordValidator',
+        'NAME': 'django.contrib.auth.password_validation.' 'NumericPasswordValidator',
     },
 ]
 
@@ -146,7 +149,9 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = STATIC_DIR  # production, don't forget to run collectstatic
-STATICFILES_DIRS = [STATICFILES_DIR, ]  # development environment
+STATICFILES_DIRS = [
+    STATICFILES_DIR,
+]  # development environment
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = MEDIA_DIR
@@ -168,8 +173,7 @@ LOGGING = LOGGING  # logging.py
 # the terminal instead of being sent. Set EMAIL_BACKEND to use real SMTP.
 EMAIL_BACKEND = os.getenv(
     'EMAIL_BACKEND',
-    'django.core.mail.backends.console.EmailBackend' if DEBUG
-    else 'django.core.mail.backends.smtp.EmailBackend'
+    'django.core.mail.backends.console.EmailBackend' if DEBUG else 'django.core.mail.backends.smtp.EmailBackend',
 )
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
@@ -202,3 +206,6 @@ BLOCKCHAIN_CHAIN_ID = int(os.getenv('BLOCKCHAIN_CHAIN_ID', 1337))
 LABEL_SECRET = os.getenv('LABEL_SECRET', 'tracecraft-labels-dev-secret-change-me')
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+
+# Tests write uploads to a temporary folder, never to media/
+TEST_RUNNER = 'TraceCraft.test_runner.TempMediaTestRunner'

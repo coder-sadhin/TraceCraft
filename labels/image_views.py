@@ -3,19 +3,32 @@
 import io
 import logging
 import zipfile
+from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from labels import image_services
 from labels.models import ImageCertificate, ImageCheck
 from labels.views import can_manage, readable_images, valid_photo
+from marketplace.activity import client_ip
 from marketplace.models import Product, ProductImage
 from panel.views import admin_required
+
+CHECKS_PER_HOUR = 60
+
+
+def _too_many_checks(request):
+    ip = client_ip(request)
+    since = timezone.now() - timedelta(hours=1)
+    return bool(ip) and ImageCheck.objects.filter(ip_address=ip, created_at__gte=since).count() >= CHECKS_PER_HOUR
+
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +99,10 @@ def verify_image(request):
             messages.error(request, 'Please upload an image (JPG, PNG, WEBP) up to 15 MB.')
             return redirect('labels:verify_image')
         if not readable_images([f]):
-            messages.error(request, 'That file is not a readable image.')
+            messages.error(request, 'That file is not a readable image. Please use JPG, PNG or WEBP.')
+            return redirect('labels:verify_image')
+        if _too_many_checks(request):
+            messages.error(request, 'You have checked a lot of photos in the last hour. Please try again a bit later.')
             return redirect('labels:verify_image')
         try:
             check = image_services.check_image(f, request, source='web')
@@ -116,10 +132,51 @@ def image_result(request, check_id):
         official = ImageCertificate.objects.filter(reference_name=check.matched_reference,
                                                    kind=ImageCertificate.KIND_DISPLAY).first()  # fmt: skip
     also = Product.objects.filter(unique_code__in=check.also_matches, is_approved=True)
+    found = check.status not in (ImageCheck.STATUS_NOT_FOUND, ImageCheck.STATUS_ERROR)
+    checklist = [
+        ('Found in TraceCraft listings', found),
+        ('Invisible certificate read', bool(cert) if found else None),
+        ('No edited areas', (check.status != ImageCheck.STATUS_EDITED and not check.details.get('differences_seen'))
+         if found else None),
+    ]  # fmt: skip
+    photo_removed = bool(official and official.product_image_id is None and product)
     return render(request, 'labels/image_result.html', {
         'check': check, 'product': product, 'cert': cert, 'official': official, 'also': also,
         'show_private': show_private, 'product_visible': bool(product and _visible(request.user, product)),
+        'checklist': checklist, 'advice': ADVICE.get(check.status), 'photo_removed': photo_removed,
     })  # fmt: skip
+
+
+ADVICE = {
+    ImageCheck.STATUS_CERTIFIED: (
+        'You can trust this photo',
+        'It is an unchanged official photo. If someone is selling this piece outside TraceCraft, compare the '
+        'seller with the listing below — only the current owner can sell it, and every sale is recorded on-chain.',
+    ),
+    ImageCheck.STATUS_EDITED: (
+        'Be careful',
+        'Someone changed parts of an official photo (red areas) — for example a price, a logo or the piece itself. '
+        'Do not rely on the edited details; check the official listing below instead.',
+    ),
+    ImageCheck.STATUS_UNCERTIFIED: (
+        'Treat with caution',
+        'This looks like one of our listing photos but did not come from our website, so we cannot vouch for where '
+        'it has been. Buy only through the official listing.',
+    ),
+    ImageCheck.STATUS_UNKNOWN: (
+        'Possible forgery',
+        'The image contains a hidden code we never issued. Please do not trust it and report it to TraceCraft.',
+    ),
+    ImageCheck.STATUS_NOT_FOUND: (
+        'Not one of our photos',
+        'We could not find this image in any listing. If it is offered as a TraceCraft piece, ask the seller for the '
+        'listing link — or verify the physical security label on the piece itself.',
+    ),
+    ImageCheck.STATUS_ERROR: (
+        'Please try another copy',
+        'The image is too small to analyse. Upload the original file or a larger screenshot (at least 200 px).',
+    ),
+}
 
 
 @csrf_exempt
@@ -132,6 +189,11 @@ def api_verify_image(request):
     if not readable_images([f]):
         return JsonResponse({'status': 'error', 'error_code': 'INVALID_IMAGE',
                              'message': 'The uploaded file is not a readable image.'}, status=400)  # fmt: skip
+    if _too_many_checks(request):
+        return JsonResponse(
+            {'status': 'error', 'error_code': 'RATE_LIMITED', 'message': 'Too many checks. Try again later.'},
+            status=429,
+        )
     check = image_services.check_image(f, request, source='api')
     p = check.product
     return JsonResponse({
@@ -164,3 +226,25 @@ def admin_images(request):
         .select_related('downloaded_by', 'product')[:15],
         'flagged': checks.filter(status__in=[ImageCheck.STATUS_EDITED, ImageCheck.STATUS_UNKNOWN])[:8],
     })  # fmt: skip
+
+
+# ------------------------------------------------------------------ my certified photos
+@login_required
+def my_photos(request):
+    certs = ImageCertificate.objects.filter(kind=ImageCertificate.KIND_DOWNLOAD, downloaded_by=request.user)
+    return render(request, 'labels/my_photos.html', {
+        'certs': certs.select_related('product', 'product_image'),
+        'check_count': ImageCheck.objects.filter(certificate__in=certs).count(),
+    })  # fmt: skip
+
+
+@login_required
+def my_photo_download(request, code):
+    cert = get_object_or_404(ImageCertificate, code=code, kind=ImageCertificate.KIND_DOWNLOAD,
+                             downloaded_by=request.user)  # fmt: skip
+    if not cert.encoded_file:
+        messages.error(request, 'This copy is no longer available.')
+        return redirect('labels:my_photos')
+    ImageCertificate.objects.filter(pk=cert.pk).update(download_count=cert.download_count + 1)
+    return FileResponse(cert.encoded_file.open('rb'), as_attachment=True, content_type='image/jpeg',
+                        filename=f'{cert.product_code}-certified.jpg')  # fmt: skip

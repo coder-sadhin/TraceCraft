@@ -6,8 +6,10 @@ Must be at the same directory as the settings.py file.
 Documentation
 https://docs.djangoproject.com/en/3.0/topics/logging/
 """
+
 # PYTHON IMPORTS
 import os
+
 # PROJECT IMPORTS
 from TraceCraft.local_settings import LOGS_DIR
 
@@ -19,8 +21,7 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
-            'format': '{asctime} {levelname} {module} {process:d} {thread:d} '
-                      '{message}',
+            'format': '{asctime} {levelname} {module} {process:d} {thread:d} ' '{message}',
             'style': '{',
         },
         'simple': {

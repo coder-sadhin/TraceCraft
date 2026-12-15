@@ -9,38 +9,46 @@ INPUT_CLASSES = (
 
 
 class ForgotPasswordForm(forms.Form):
-    """ Form for requesting password reset """
+    """Form for requesting password reset"""
+
     email = forms.EmailField(
         label="Email",
         max_length=255,
-        widget=forms.EmailInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'email',
-            'placeholder': 'you@example.com',
-            'autofocus': True,
-        })
+        widget=forms.EmailInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'email',
+                'placeholder': 'you@example.com',
+                'autofocus': True,
+            }
+        ),
     )
 
 
 class SetPasswordForm(forms.Form):
-    """ Form for setting a new password """
+    """Form for setting a new password"""
+
     password = forms.CharField(
         label="New Password",
         max_length=30,
-        widget=forms.PasswordInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'password',
-            'placeholder': '**********',
-        })
+        widget=forms.PasswordInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'password',
+                'placeholder': '**********',
+            }
+        ),
     )
     confirm_password = forms.CharField(
         label="Confirm New Password",
         max_length=30,
-        widget=forms.PasswordInput(attrs={
-            'class': INPUT_CLASSES,
-            'name': 'confirm_password',
-            'placeholder': '**********',
-        })
+        widget=forms.PasswordInput(
+            attrs={
+                'class': INPUT_CLASSES,
+                'name': 'confirm_password',
+                'placeholder': '**********',
+            }
+        ),
     )
 
     def clean_password(self):

@@ -26,7 +26,7 @@ from labels.watermark import decode as label_decode
 from labels.watermark.embed import SIZE, rgb_to_ycbcr, signal_pattern, texture_mask, ycbcr_to_rgb
 from labels.watermark.locate import LocateError, photo_features
 
-PHOTO_STRENGTH = 5.0
+PHOTO_STRENGTH = 5.5
 WORK_MAX = 1600  # long side of certified copies
 REF_MAX = 1024  # long side used for matching / integrity
 MIN_SIDE = 256  # smaller images are not certified
@@ -64,11 +64,11 @@ def encode_photo(rgb, code: str, key: str, strength=PHOTO_STRENGTH):
 
 
 def chroma_mask(ycc):
-    """0.35..1.0: weaker on neutral colours (white glaze, grey backgrounds), where the eye spots
+    """0.6..1.0: weaker on neutral colours (white glaze, grey backgrounds), where the eye spots
     even small colour shifts; full strength on coloured areas, where the shift is invisible."""
     chroma = np.hypot(ycc[..., 1] - 128, ycc[..., 2] - 128)
     chroma = cv2.GaussianBlur(chroma.astype(np.float32), (0, 0), 4)
-    return 0.35 + 0.65 * np.clip(chroma / 22.0, 0, 1)
+    return 0.6 + 0.4 * np.clip(chroma / 22.0, 0, 1)
 
 
 # --------------------------------------------------------------------------- references
@@ -150,15 +150,20 @@ def whole_image_match(feat_image, ref: Reference, min_sim=0.90):
     sh, sw = small.shape[:2]
     gray_ref = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY).astype(np.float32), (0, 0), 1.0)
     D = np.diag([s, s, 1.0])
-    best = (None, 0.0)
+    found = []
     h, w = feat_image.shape[:2]
+    guesses = []
     for top, bottom, left, right in ((0, h, 0, w), trim_flat_borders(feat_image)):
         ch, cw = bottom - top, right - left
         if ch < 32 or cw < 32 or abs((cw / ch) / ref.aspect - 1) > 0.08:
             continue
         rh, rw = ref.rgb.shape[:2]
         sx, sy = rw / cw, rh / ch
-        H0 = np.array([[sx, 0, -left * sx], [0, sy, -top * sy], [0, 0, 1]], np.float64)
+        guesses.append(np.array([[sx, 0, -left * sx], [0, sy, -top * sy], [0, 0, 1]], np.float64))
+    crop = _crop_guess(feat_image, gray_ref, s)
+    if crop is not None:
+        guesses.append(crop)
+    for H0 in guesses:
         for H in (H0, _ecc_affine(feat_image, H0, D, gray_ref, (sw, sh))):
             if H is None:
                 continue
@@ -170,11 +175,38 @@ def whole_image_match(feat_image, ref: Reference, min_sim=0.90):
             vm = cv2.resize(valid.astype(np.uint8), tq.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
             vm = cv2.erode(vm.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
             sim = masked_similarity(tq, tr, vm)
-            if sim >= min_sim and sim > best[1]:
+            if sim >= min_sim:
                 med, p85 = colour_stats(warped, small, valid)
                 if med <= 3.5 and p85 <= 8.0:  # a whole-image copy keeps its colours
-                    best = (H, sim)
-    return best
+                    found.append((H, sim))
+    found.sort(key=lambda x: -x[1])
+    return found
+
+
+def _crop_guess(feat_image, gray_ref, s, min_cover=0.78):
+    """Scale/offset guess for a CROPPED copy: slide the query, at several scales, over the small
+    reference (normalised cross-correlation). Returns a query -> reference-pixel H, or None."""
+    h, w = feat_image.shape[:2]
+    sh, sw = gray_ref.shape[:2]
+    kmax = min(sw / w, sh / h)
+    g = cv2.cvtColor(feat_image, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    best = None
+    for f in np.linspace(min_cover, 0.995, 9):
+        k = kmax * f
+        tw, th = round(w * k), round(h * k)
+        if tw < 32 or th < 32 or tw > sw or th > sh:
+            continue
+        t = cv2.GaussianBlur(cv2.resize(g, (tw, th), interpolation=cv2.INTER_AREA), (0, 0), 1.0)
+        if t.std() < 1.0:
+            continue
+        res = cv2.matchTemplate(gray_ref, t, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (ox, oy) = cv2.minMaxLoc(res)
+        if best is None or score > best[0]:
+            best = (score, k, ox, oy)
+    if best is None or best[0] < 0.6:
+        return None
+    _, k, ox, oy = best
+    return np.array([[k / s, 0, ox / s], [0, k / s, oy / s], [0, 0, 1]], np.float64)
 
 
 def _ecc_affine(feat_image, H0, D, gray_ref, size):
@@ -354,7 +386,7 @@ class PhotoResult:
 
 
 MAX_EDITED_FOR_MATCH = 0.35  # beyond this (and no code) the query is not really this photo
-MAX_CANDIDATES = 3
+MAX_ANALYSES = 6  # alignments analysed per query (several per candidate photo)
 
 
 def _features_or_whole(query_rgb):
@@ -371,17 +403,19 @@ def find_matches(feat, candidates):
     """[(score, ref, H, how, inliers)] best first. Score: 0..1 (+1 bonus for strong feature matches)."""
     found = []
     for ref in candidates:
-        H, inliers, how, score = None, 0, 'features', 0.0
+        H, inliers, score = None, 0, 0.0
         if feat.descriptors is not None:
             H, inliers = match(feat, ref)
             if H is not None and not _colours_agree(feat, H, ref):
                 H = None  # same shape, different colours: a look-alike, not this photo
             score = min(inliers / 60, 1.0) + (1.0 if inliers >= 60 else 0.0)
-        if H is None:
-            H, sim = whole_image_match(feat.image, ref)
-            how, score = 'whole-image', sim
         if H is not None:
-            found.append((score, ref, H, how, inliers))
+            found.append((score, ref, H, 'features', inliers))
+        # whole-image alignments are always considered too: for texture-less photos they are the
+        # only reliable option, and several alignments (plain / refined, with or without trimmed
+        # borders) are kept so the verifier can pick the one that explains the image best
+        for Hw, sim in whole_image_match(feat.image, ref)[:2]:
+            found.append((sim, ref, Hw, 'whole-image', inliers))
     found.sort(key=lambda x: -x[0])
     return found
 
@@ -400,18 +434,25 @@ def verify_photo(query_rgb, candidates, key):
         return PhotoResult('error', error_code=err)
     matches = find_matches(feat, list(candidates))
     plausible = []
-    for score, ref, H, how, inliers in matches[:MAX_CANDIDATES]:
+    for score, ref, H, how, inliers in matches[:MAX_ANALYSES]:
         r = _analyse_match(feat, H, ref, key, inliers, how, [round(m[0], 3) for m in matches])
         r.details['score'] = round(score, 3)
         if r.code:
-            return r
+            return r  # a decoded certificate is decisive
         if r.edited_fraction <= MAX_EDITED_FOR_MATCH:
             plausible.append(r)
     if plausible:
-        best = plausible[0]
+        # among alignments of the SAME photo keep the one that explains it best (least "edited")
+        by_ref = {}
+        for r in plausible:
+            if r.ref_id not in by_ref or r.edited_fraction < by_ref[r.ref_id].edited_fraction:
+                by_ref[r.ref_id] = r
+        ranked = sorted(by_ref.values(), key=lambda r: -r.details.get('score', 0))
+        best = ranked[0]
+        best.details['confident'] = best.inliers >= 40 or best.details.get('score', 0) >= 0.97
         # visually identical photos (and no code to tell them apart): say so instead of guessing
         best.details['also_matches'] = [
-            r.ref_id for r in plausible[1:] if r.details.get('score', 0) >= 0.9 * best.details.get('score', 1)
+            r.ref_id for r in ranked[1:] if r.details.get('score', 0) >= 0.9 * best.details.get('score', 1)
         ]
         return best
     return PhotoResult('not_found', error_code='NO_MATCH', details={'tried': [round(m[0], 3) for m in matches]})
@@ -419,14 +460,7 @@ def verify_photo(query_rgb, candidates, key):
 
 def verify_against(query_rgb, ref, key):
     """Analyse a query against one specific reference (used once the code names the exact photo)."""
-    feat, err = _features_or_whole(query_rgb)
-    if err:
-        return PhotoResult('error', error_code=err)
-    matches = find_matches(feat, [ref])
-    if not matches:
-        return PhotoResult('not_found', error_code='NO_MATCH')
-    score, ref, H, how, inliers = matches[0]
-    return _analyse_match(feat, H, ref, key, inliers, how, [round(score, 3)])
+    return verify_photo(query_rgb, [ref], key)
 
 
 def _analyse_match(feat, H, ref, key, inliers, how, tried):

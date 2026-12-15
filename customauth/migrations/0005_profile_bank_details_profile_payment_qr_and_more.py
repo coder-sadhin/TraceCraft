@@ -28,9 +28,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="profile",
             name="phone",
-            field=models.CharField(
-                blank=True, default="", max_length=20, verbose_name="Phone"
-            ),
+            field=models.CharField(blank=True, default="", max_length=20, verbose_name="Phone"),
         ),
         migrations.AddField(
             model_name="user",

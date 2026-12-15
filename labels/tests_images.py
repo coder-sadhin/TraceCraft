@@ -223,3 +223,49 @@ class CertifiedImageFlowTests(TestCase):
         self.assertEqual(self.client.get('/admin/labels/images/').status_code, 200)
         r = self.client.post('/admin/labels/images/', {'action': 'certify'}, follow=True)
         self.assertEqual(r.status_code, 200)
+
+
+@override_settings(LABEL_SECRET='unit-test')
+class FriendlyFeatureTests(TestCase):
+    def setUp(self):
+        image_index.reset()
+        ChainConfig.objects.create(pk=1, mode='local')
+        self.potter = User.objects.create_user(email='p@example.com', password='x', username='potter',
+                                               verified_email=True)  # fmt: skip
+        self.fan = User.objects.create_user(email='f@example.com', password='x', username='fan', verified_email=True)
+        self.product = Product.objects.create(unique_code='TC-IMG-9', name='Bowl', creator=self.potter,
+                                              current_owner=self.potter, current_price=Decimal('10'),
+                                              is_approved=True, is_listed=True, status='active')  # fmt: skip
+        self.pi = ProductImage.objects.create(product=self.product, image=ContentFile(upload(PHOTO).read(), 'b.jpg'))
+
+    def tearDown(self):
+        image_index.reset()
+
+    def test_my_photos_and_private_redownload(self):
+        self.client.force_login(self.fan)
+        self.assertContains(self.client.get('/labels/my-photos/'), 'No certified photos yet')
+        b''.join(self.client.get(f'/products/TC-IMG-9/photos/{self.pi.pk}/download/').streaming_content)
+        cert = ImageCertificate.objects.get(kind='download')
+        self.assertContains(self.client.get('/labels/my-photos/'), 'Bowl')
+        self.assertEqual(self.client.get(f'/labels/my-photos/{cert.code}/download/')['Content-Type'], 'image/jpeg')
+        self.client.force_login(self.potter)  # someone else's copy is not downloadable here
+        self.assertEqual(self.client.get(f'/labels/my-photos/{cert.code}/download/').status_code, 404)
+
+    def test_result_page_explains_and_rate_limit(self):
+        self.client.post('/verify/image/', {'image': upload(MUG)})
+        check = ImageCheck.objects.get()
+        page = self.client.get(check.get_absolute_url())
+        self.assertContains(page, 'What should I do?')
+        self.assertContains(page, 'Not one of our photos')
+        self.assertContains(page, 'Found in TraceCraft listings')
+        from labels import image_views
+
+        old = image_views.CHECKS_PER_HOUR
+        image_views.CHECKS_PER_HOUR = 1
+        try:
+            r = self.client.post('/verify/image/', {'image': upload(MUG)}, follow=True)
+            self.assertContains(r, 'try again a bit later')
+            r = self.client.post('/api/images/verify/', {'image': upload(MUG)})
+            self.assertEqual(r.status_code, 429)
+        finally:
+            image_views.CHECKS_PER_HOUR = old

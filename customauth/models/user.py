@@ -1,15 +1,14 @@
 from django.db import models
-from django.contrib.auth.models import (
-    AbstractBaseUser, BaseUserManager, PermissionsMixin
-)
+from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 
 class Usermanager(BaseUserManager):
-    """ User manager for user model """
+    """User manager for user model"""
+
     def _create_user(self, email, password, **extra_fields):
-        """ Create and save a user with given email and password """
+        """Create and save a user with given email and password"""
         if not email:
             raise ValueError('Email must be set')
         email = self.normalize_email(email).lower()
@@ -19,23 +18,23 @@ class Usermanager(BaseUserManager):
         return user
 
     def get_by_natural_key(self, username):
-        """ Case-insensitive email lookup used by authenticate() """
+        """Case-insensitive email lookup used by authenticate()"""
         return self.get(**{f'{self.model.USERNAME_FIELD}__iexact': username})
 
     def create_user(self, email, password=None, **extra_fields):
-        """ Create and save a user with given email and password """
+        """Create and save a user with given email and password"""
         extra_fields.setdefault('is_staff', False)
         extra_fields.setdefault('is_superuser', False)
         return self._create_user(email, password, **extra_fields)
 
     def create_staffuser(self, email, password, **extra_fields):
-        """ Create and save a staff user with given email and password """
+        """Create and save a staff user with given email and password"""
         extra_fields.setdefault('is_staff', True)
         extra_fields.setdefault('is_superuser', False)
         return self._create_user(email, password, **extra_fields)
 
     def create_superuser(self, email, password, **extra_fields):
-        """ Create and save a superuser with given email and password """
+        """Create and save a superuser with given email and password"""
         extra_fields.setdefault('verified_email', True)
         extra_fields.setdefault('accepted_terms', True)
         extra_fields.setdefault('read_terms', True)
@@ -55,15 +54,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         (ROLE_ADMIN, 'Admin'),
     ]
 
-    email = models.CharField(
-        _("Email Address"), max_length=255, unique=True, db_index=True
-    )
-    username = models.CharField(
-        _("Username"), max_length=80, unique=True, null=True, blank=True
-    )
-    role = models.CharField(
-        _("Role"), max_length=20, choices=ROLE_CHOICES, default=ROLE_USER
-    )
+    email = models.CharField(_("Email Address"), max_length=255, unique=True, db_index=True)
+    username = models.CharField(_("Username"), max_length=80, unique=True, null=True, blank=True)
+    role = models.CharField(_("Role"), max_length=20, choices=ROLE_CHOICES, default=ROLE_USER)
     suspended_until = models.DateTimeField(null=True, blank=True)
     suspension_reason = models.TextField(blank=True, default='')
 
@@ -73,21 +66,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     read_terms = models.BooleanField(_("terms read"), default=False)
     date_joined = models.DateTimeField(_("Date Joined"), auto_now_add=True)
     last_updated = models.DateTimeField(_("Last Updated"), auto_now=True)
-    email_token = models.CharField(
-        max_length=255, null=True, blank=True,
-        verbose_name=_("email token")
-    )
+    email_token = models.CharField(max_length=255, null=True, blank=True, verbose_name=_("email token"))
     password_reset_token = models.CharField(
-        max_length=255, null=True, blank=True,
-        verbose_name=_("password reset token")
+        max_length=255, null=True, blank=True, verbose_name=_("password reset token")
     )
     password_reset_token_created_at = models.DateTimeField(
-        null=True, blank=True,
-        verbose_name=_("password reset token created at")
+        null=True, blank=True, verbose_name=_("password reset token created at")
     )
-    additional_email = models.EmailField(
-        _("additional email address"), null=True, blank=True
-    )
+    additional_email = models.EmailField(_("additional email address"), null=True, blank=True)
     verified_email = models.BooleanField(default=False)
 
     objects = Usermanager()  # Custom user manager
