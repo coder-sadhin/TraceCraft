@@ -51,10 +51,59 @@
                 </a>
                 <a href="{% url 'labels:verify' %}" class="sm:hidden w-9 h-9 rounded-full ink-bg text-white flex items-center justify-center" title="Verify a label" aria-label="Verify a label"><i class="fas fa-camera" aria-hidden="true"></i></a>
                 {% if u.is_authenticated %}
-                <a href="{% url 'notifications:list' %}" class="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-100 transition" title="Notifications" aria-label="Notifications">
-                    <i class="far fa-bell text-lg"></i>
-                    <span data-notification-badge class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] bg-indigo-600 text-white text-[10px] font-bold rounded-full items-center justify-center px-1 {% if unread_notifications %}flex{% else %}hidden{% endif %}">{{ unread_notifications }}</span>
-                </a>
+                <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
+                    <button type="button" @click="open = !open" :aria-expanded="open" aria-haspopup="true" aria-label="Notifications"
+                            class="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-100 transition">
+                        <i class="far fa-bell text-lg"></i>
+                        <span data-notification-badge class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] bg-indigo-600 text-white text-[10px] font-bold rounded-full items-center justify-center px-1 {% if unread_notifications %}flex{% else %}hidden{% endif %}">{{ unread_notifications }}</span>
+                    </button>
+                    <div x-show="open" x-cloak @click.away="open = false" x-transition.origin.top.right
+                         class="fixed left-4 right-4 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[21rem] bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden z-50">
+                        <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                            <p class="text-sm font-semibold text-gray-900">Notifications</p>
+                            <a href="{% url 'notifications:list' %}" class="text-xs font-medium text-indigo-600 hover:underline">View all</a>
+                        </div>
+                        <div class="max-h-[22rem] overflow-y-auto">
+                            {% if active_announcements %}
+                            <div class="px-3 pt-3">
+                                {% for a in active_announcements|slice:":3" %}
+                                <a href="{% url 'notifications:list' %}" class="flex gap-2.5 rounded-xl border px-3 py-2.5 mb-2 transition hover:brightness-[0.98]
+                                    {% if a.announcement_type == 'urgent' %}bg-red-50 border-red-100 text-red-800{% elif a.announcement_type == 'warning' %}bg-amber-50 border-amber-100 text-amber-800{% else %}bg-indigo-50 border-indigo-100 text-indigo-800{% endif %}">
+                                    <i class="fas fa-bullhorn mt-0.5 text-xs" aria-hidden="true"></i>
+                                    <span class="min-w-0">
+                                        <span class="block text-xs font-semibold truncate">{{ a.title }}</span>
+                                        <span class="block text-[11px] leading-snug opacity-90 line-clamp-2">{{ a.content }}</span>
+                                    </span>
+                                </a>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            {% for n in recent_notifications %}
+                            <a href="{% if n.link %}{{ n.link }}{% else %}{% url 'notifications:list' %}{% endif %}" class="flex gap-3 px-4 py-3 hover:bg-gray-50 transition">
+                                <span aria-hidden="true" class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-xs
+                                    {% if n.notification_type == 'success' %}bg-emerald-50 text-emerald-600{% elif n.notification_type == 'error' %}bg-red-50 text-red-600{% elif n.notification_type == 'warning' %}bg-amber-50 text-amber-600{% else %}bg-indigo-50 text-indigo-600{% endif %}">
+                                    <i class="fas {% if n.notification_type == 'success' %}fa-check{% elif n.notification_type == 'error' %}fa-xmark{% elif n.notification_type == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-info{% endif %}"></i>
+                                </span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-sm font-medium text-gray-900 truncate">{{ n.title }}</span>
+                                    <span class="block text-xs text-gray-600 leading-snug line-clamp-2">{{ n.message }}</span>
+                                    <span class="block text-[11px] text-gray-400 mt-0.5">{{ n.created_at|timesince }} ago</span>
+                                </span>
+                                {% if not n.is_read %}<span class="w-2 h-2 mt-1.5 rounded-full bg-indigo-500 shrink-0" aria-label="Unread"></span>{% endif %}
+                            </a>
+                            {% endfor %}
+                            {% if not active_announcements and not recent_notifications %}
+                            <p class="px-4 py-10 text-center text-sm text-gray-500"><i class="far fa-bell-slash text-2xl text-gray-300 block mb-2"></i>You're all caught up.</p>
+                            {% endif %}
+                        </div>
+                        <div class="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-gray-100 bg-gray-50/70">
+                            <a href="{% url 'notifications:list' %}" class="text-xs font-semibold text-gray-700 hover:text-gray-900">Open notification centre</a>
+                            {% if unread_notifications %}
+                            <form method="post" action="{% url 'notifications:read_all' %}">{% csrf_token %}<button type="submit" class="text-xs font-semibold text-indigo-600 hover:underline">Mark all read</button></form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
                 <a href="{% url 'messages:inbox' %}" class="relative w-9 h-9 rounded-full hidden sm:flex items-center justify-center text-gray-600 hover:bg-gray-100 transition" title="Messages" aria-label="Messages">
                     <i class="far fa-envelope text-lg"></i>
                     <span data-message-badge class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] bg-purple-600 text-white text-[10px] font-bold rounded-full items-center justify-center px-1 {% if unread_message_count %}flex{% else %}hidden{% endif %}">{{ unread_message_count }}</span>
@@ -129,18 +178,6 @@
     </div>
 </nav>
 
-{% if u.is_authenticated and active_announcements %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 space-y-2">
-    {% for a in active_announcements|slice:":2" %}
-    <div x-data="{ show: sessionStorage.getItem('ann-{{ a.pk }}') !== 'hidden' }" x-show="show" x-cloak
-         class="rounded-lg px-4 py-3 flex items-start justify-between text-sm border
-         {% if a.announcement_type == 'urgent' %}bg-red-50 border-red-200 text-red-800{% elif a.announcement_type == 'warning' %}bg-amber-50 border-amber-200 text-amber-800{% else %}bg-indigo-50 border-indigo-200 text-indigo-800{% endif %}">
-        <div><i class="fas fa-bullhorn mr-2"></i><strong>{{ a.title }}</strong> — {{ a.content|truncatechars:160 }}</div>
-        <button type="button" @click="show = false; sessionStorage.setItem('ann-{{ a.pk }}', 'hidden')" class="ml-4 opacity-60 hover:opacity-100"><i class="fas fa-times"></i></button>
-    </div>
-    {% endfor %}
-</div>
-{% endif %}
 {% endwith %}
 
 {% include 'base/message.html' %}

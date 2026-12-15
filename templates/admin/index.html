@@ -1,0 +1,159 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static jazzmin log admin_dashboard %}
+
+{% block bodyclass %}{{ block.super }} tc-dashboard{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block breadcrumbs %}
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% trans 'Home' %}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{% trans 'Dashboard' %}</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+    {% admin_dashboard_metrics as metrics %}
+    {% get_side_menu using="app_list" as dashboard_list %}
+    {% get_admin_log 8 as admin_log for_user user %}
+
+    <div class="tc-dash">
+        <header class="tc-hero">
+            <div>
+                <p class="tc-eyebrow">{% now "l, j F Y" %}</p>
+                <h1 class="tc-title">Welcome back, {{ user.display_name|default:user.username }}</h1>
+                <p class="tc-sub">Marketplace, security labels and chain activity at a glance.</p>
+            </div>
+            <div class="tc-actions">
+                <a href="{% url 'panel:dashboard' %}" class="tc-btn tc-btn-primary"><i class="fas fa-sliders" aria-hidden="true"></i> Admin console</a>
+                <a href="{% url 'panel:pending_products' %}" class="tc-btn tc-btn-ghost"><i class="fas fa-clipboard-check" aria-hidden="true"></i> Review queue</a>
+                <a href="{% url 'main:index' %}" class="tc-btn tc-btn-ghost" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> View site</a>
+            </div>
+        </header>
+
+        <section class="tc-metrics" aria-label="{% trans 'Key metrics' %}">
+            {% for card in metrics.cards %}
+                <article class="tc-metric tc-tone-{{ card.tone }}">
+                    <span class="tc-metric-icon" aria-hidden="true"><i class="fas {{ card.icon }}"></i></span>
+                    <div>
+                        <p class="tc-metric-label">{{ card.label }}</p>
+                        <p class="tc-metric-value">{{ card.value }}</p>
+                        <p class="tc-metric-note">{{ card.note }}</p>
+                    </div>
+                </article>
+            {% endfor %}
+        </section>
+
+        <div class="tc-grid">
+            <section class="tc-panel" aria-labelledby="tc-sales-title">
+                <div class="tc-panel-head">
+                    <h2 class="tc-panel-title" id="tc-sales-title">{% trans 'Sales' %} · {% trans 'last 7 days' %}</h2>
+                    <span class="tc-panel-meta">{{ metrics.week_total }}</span>
+                </div>
+                <div class="tc-panel-body">
+                    {% if metrics.has_sales %}
+                    <ul class="tc-chart">
+                        {% for day in metrics.days %}
+                            <li title="{{ day.label }} · {{ day.display }}">
+                                <span class="tc-chart-value">{{ day.display }}</span>
+                                <span class="tc-chart-track">
+                                    <span class="tc-chart-bar" style="height: {{ day.height }}%"></span>
+                                </span>
+                                <span class="tc-chart-label">{{ day.label }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="tc-empty">{% trans 'No completed sales in the last 7 days.' %}</p>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="tc-panel" aria-labelledby="tc-attention-title">
+                <div class="tc-panel-head">
+                    <h2 class="tc-panel-title" id="tc-attention-title">{% trans 'Needs attention' %}</h2>
+                    <span class="tc-panel-meta">{% trans 'Action queue' %}</span>
+                </div>
+                <div class="tc-panel-body tc-panel-body-tight">
+                    <ul class="tc-attention">
+                        {% for item in metrics.attention %}
+                            <li>
+                                <a href="{{ item.url }}">
+                                    <span class="tc-attention-icon" aria-hidden="true"><i class="fas {{ item.icon }}"></i></span>
+                                    <span class="tc-attention-text">{{ item.label }}</span>
+                                    <span class="tc-count{% if item.count %} is-hot{% endif %}">{{ item.count }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </section>
+        </div>
+
+        <h2 class="tc-section-title">{% trans 'Manage' %}</h2>
+        <div class="tc-apps">
+            {% for app in dashboard_list %}
+                <section class="tc-panel tc-app" aria-labelledby="tc-app-{{ forloop.counter }}">
+                    <div class="tc-panel-head">
+                        <div class="tc-app-head">
+                            <span class="tc-app-icon" aria-hidden="true"><i class="{{ app.icon }}"></i></span>
+                            <h3 class="tc-panel-title" id="tc-app-{{ forloop.counter }}">{{ app.name }}</h3>
+                        </div>
+                        {% if app.app_url %}<a href="{{ app.app_url }}" class="tc-mini-btn tc-mini-btn-view">{% trans 'Open' %}</a>{% endif %}
+                    </div>
+                    <ul class="tc-app-list">
+                        {% for model in app.models %}
+                            <li>
+                                <i class="{{ model.icon }} tc-model-icon" aria-hidden="true"></i>
+                                {% if model.url %}
+                                    <a class="tc-model" href="{{ model.url }}">{{ model.name }}</a>
+                                {% else %}
+                                    <span class="tc-model">{{ model.name }}</span>
+                                {% endif %}
+                                {% if model.add_url %}
+                                    <a class="tc-mini-btn tc-mini-btn-add" href="{{ model.add_url }}" aria-label="{% trans 'Add' %} {{ model.name }}"><i class="fas fa-plus" aria-hidden="true"></i> {% trans 'Add' %}</a>
+                                {% endif %}
+                                {% if model.url %}
+                                    <a class="tc-mini-btn tc-mini-btn-view" href="{{ model.url }}">{% if model.view_only %}{% trans 'View' %}{% else %}{% trans 'Change' %}{% endif %}</a>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% empty %}
+                <p class="tc-empty">{% trans 'No modules available for this account.' %}</p>
+            {% endfor %}
+        </div>
+
+        <section class="tc-panel tc-activity-panel" aria-labelledby="tc-activity-title">
+            <div class="tc-panel-head">
+                <h2 class="tc-panel-title" id="tc-activity-title">{% trans 'Recent actions' %}</h2>
+                <span class="tc-panel-meta">{% trans 'Your admin log' %}</span>
+            </div>
+            <div class="tc-panel-body">
+                {% if admin_log %}
+                    <ul class="tc-activity">
+                        {% for entry in admin_log %}
+                            <li>
+                                <span class="tc-activity-dot {% if entry.is_addition %}add{% elif entry.is_deletion %}delete{% else %}change{% endif %}" aria-hidden="true">
+                                    <i class="fas {% if entry.is_addition %}fa-plus{% elif entry.is_deletion %}fa-trash{% else %}fa-pen{% endif %}"></i>
+                                </span>
+                                <div class="tc-activity-body">
+                                    <p class="tc-activity-text">
+                                        {% if entry.is_deletion or not entry.get_admin_url %}
+                                            {{ entry.object_repr }}
+                                        {% else %}
+                                            <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                                        {% endif %}
+                                    </p>
+                                    <p class="tc-activity-meta">{{ entry.action_time|timesince }} {% trans 'ago' %}{% if entry.content_type %} · {{ entry.content_type.name|capfirst }}{% endif %}</p>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="tc-empty">{% trans 'No admin activity yet.' %}</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+{% endblock %}

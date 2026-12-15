@@ -1,17 +1,21 @@
 {% if messages %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 space-y-2">
+<div class="fixed top-20 inset-x-4 sm:inset-x-auto sm:right-6 z-[70] flex flex-col items-stretch sm:items-end gap-2.5 pointer-events-none">
     {% for message in messages %}
-    <div class="rounded-lg p-4 flex items-center justify-between fade-in border
-        {% if message.tags == 'error' %}bg-red-50 border-red-200 text-red-800
-        {% elif message.tags == 'warning' %}bg-yellow-50 border-yellow-200 text-yellow-800
-        {% elif message.tags == 'success' %}bg-green-50 border-green-200 text-green-800
-        {% else %}bg-blue-50 border-blue-200 text-blue-800{% endif %}"
-         x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 7000)">
-        <div class="flex items-center">
-            <i class="fas {% if message.tags == 'error' %}fa-exclamation-circle{% elif message.tags == 'warning' %}fa-exclamation-triangle{% elif message.tags == 'success' %}fa-check-circle{% else %}fa-info-circle{% endif %} mr-3"></i>
-            <span class="font-medium">{{ message }}</span>
-        </div>
-        <button type="button" @click="show = false" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+    <div class="pointer-events-auto w-full sm:w-[22rem] flex items-start gap-3 rounded-2xl bg-white/95 backdrop-blur px-4 py-3.5 border border-gray-200/80 shadow-[0_18px_40px_-24px_rgba(60,30,20,0.45)] fade-in"
+         role="status" aria-live="polite"
+         x-data="{ show: true }" x-show="show" x-transition.opacity.duration.200ms x-init="setTimeout(() => show = false, 7000)">
+        <span aria-hidden="true" class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center
+            {% if message.tags == 'error' %}bg-red-50 text-red-600
+            {% elif message.tags == 'warning' %}bg-amber-50 text-amber-600
+            {% elif message.tags == 'success' %}bg-emerald-50 text-emerald-600
+            {% else %}bg-indigo-50 text-indigo-600{% endif %}">
+            <i class="fas {% if message.tags == 'error' %}fa-circle-exclamation{% elif message.tags == 'warning' %}fa-triangle-exclamation{% elif message.tags == 'success' %}fa-check{% else %}fa-circle-info{% endif %} text-sm"></i>
+        </span>
+        <p class="flex-1 min-w-0 text-sm font-medium leading-snug text-gray-800 break-words">{{ message }}</p>
+        <button type="button" @click="show = false" aria-label="Dismiss notification"
+                class="shrink-0 -mr-1 -mt-0.5 w-7 h-7 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition">
+            <i class="fas fa-xmark text-sm" aria-hidden="true"></i>
+        </button>
     </div>
     {% endfor %}
 </div>

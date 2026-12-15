@@ -144,6 +144,99 @@ USE_I18N = True
 USE_TZ = True
 
 
+# Django admin (Jazzmin) -------------------------------------------------------
+# Brand palette shared with the storefront: ink #1f2433, clay #c25e3a,
+# celadon #3fa99c, warm sand #f7f5f2. Styling lives in static/css/admin.css.
+JAZZMIN_SETTINGS = {
+    'site_title': f'{SITE_NAME} admin',
+    'site_header': SITE_NAME,
+    'site_brand': SITE_NAME,
+    'site_logo': 'logo/tracecraft-mark.png',
+    'site_icon': 'logo/tracecraft-mark.png',
+    'login_logo': 'logo/tracecraft-mark@2x.png',
+    'login_logo_dark': 'logo/tracecraft-mark@2x.png',
+    'site_logo_classes': 'img-circle',
+    'welcome_sign': 'Welcome back',
+    'copyright': SITE_NAME,
+    'search_model': 'customauth.User',
+    'topmenu_links': [
+        {'name': 'Dashboard', 'url': 'admin:index', 'permissions': ['customauth.view_user']},
+        {'name': 'Admin console', 'url': 'panel:dashboard', 'permissions': ['customauth.view_user']},
+        {'name': 'View site', 'url': 'main:index', 'new_window': True},
+    ],
+    'usermenu_links': [
+        {'name': 'Profile', 'url': 'customauth:profile', 'icon': 'fas fa-user'},
+        {'name': 'Admin console', 'url': 'panel:dashboard', 'icon': 'fas fa-sliders'},
+    ],
+    'show_sidebar': True,
+    'navigation_expanded': False,
+    'order_with_respect_to': ['marketplace', 'customauth', 'labels', 'blockchain', 'communication'],
+    'icons': {
+        'customauth': 'fas fa-users',
+        'customauth.user': 'fas fa-user',
+        'customauth.logentry': 'fas fa-list-check',
+        'marketplace': 'fas fa-store',
+        'marketplace.product': 'fas fa-mug-hot',
+        'marketplace.productactivity': 'fas fa-wave-square',
+        'marketplace.ownershiptransfer': 'fas fa-right-left',
+        'marketplace.category': 'fas fa-tags',
+        'marketplace.review': 'fas fa-star',
+        'marketplace.wishlist': 'fas fa-heart',
+        'marketplace.royaltypayment': 'fas fa-coins',
+        'marketplace.platformsettings': 'fas fa-sliders',
+        'labels': 'fas fa-shield-halved',
+        'labels.securitylabel': 'fas fa-qrcode',
+        'labels.scanrecord': 'fas fa-camera',
+        'labels.labeldesign': 'fas fa-palette',
+        'blockchain': 'fas fa-link',
+        'blockchain.chainconfig': 'fas fa-gear',
+        'blockchain.chaintoken': 'fas fa-key',
+        'communication': 'fas fa-comments',
+    },
+    'default_icon_parents': 'fas fa-folder-open',
+    'default_icon_children': 'fas fa-circle-notch',
+    'related_modal_active': True,
+    'custom_css': 'css/admin.css',
+    'use_google_fonts_cdn': True,
+    'show_ui_builder': False,
+    'show_theme_chooser': False,
+    'changeform_format': 'horizontal_tabs',
+    'language_chooser': False,
+}
+
+JAZZMIN_UI_TWEAKS = {
+    'navbar_small_text': False,
+    'footer_small_text': True,
+    'body_small_text': False,
+    'brand_small_text': False,
+    'brand_colour': '#1f2433',
+    'accent': 'accent-primary',
+    'navbar': 'navbar-white navbar-light',
+    'no_navbar_border': True,
+    'navbar_fixed': True,
+    'layout_boxed': False,
+    'footer_fixed': False,
+    'sidebar_fixed': True,
+    'sidebar': 'sidebar-dark-primary',
+    'sidebar_nav_small_text': False,
+    'sidebar_disable_expand': False,
+    'sidebar_nav_child_indent': True,
+    'sidebar_nav_compact_style': False,
+    'sidebar_nav_legacy_style': False,
+    'sidebar_nav_flat_style': True,
+    'theme': 'litera',
+    'default_theme_mode': 'light',
+    'button_classes': {
+        'primary': 'btn-primary',
+        'secondary': 'btn-secondary',
+        'info': 'btn-outline-secondary',
+        'warning': 'btn-warning',
+        'danger': 'btn-danger',
+        'success': 'btn-primary',
+    },
+}
+
+
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.0/howto/static-files/
 
