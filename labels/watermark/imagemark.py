@@ -27,6 +27,7 @@ from labels.watermark.embed import SIZE, rgb_to_ycbcr, signal_pattern, texture_m
 from labels.watermark.locate import LocateError, photo_features
 
 PHOTO_STRENGTH = 5.5
+PAYLOAD_VERSION = 1  # photos keep the widest error-correction block: they get resized and re-shared
 WORK_MAX = 1600  # long side of certified copies
 REF_MAX = 1024  # long side used for matching / integrity
 MIN_SIDE = 256  # smaller images are not certified
@@ -55,7 +56,7 @@ def encode_photo(rgb, code: str, key: str, strength=PHOTO_STRENGTH):
     """Return a copy of the photo (≤ WORK_MAX px) carrying `code` invisibly."""
     img = working_copy(rgb)
     h, w = img.shape[:2]
-    bits = codec.encode_payload(code, key)
+    bits = codec.encode_payload(code, key, version=PAYLOAD_VERSION)
     pattern = cv2.resize(signal_pattern(bits, key), (w, h), interpolation=cv2.INTER_CUBIC)
     ycc = rgb_to_ycbcr(img)
     mask = texture_mask(img) * chroma_mask(ycc)
@@ -478,8 +479,7 @@ def _analyse_match(feat, H, ref, key, inliers, how, tried):
     ref512 = _to_frame(ref.rgb)
     rect512 = _refine(_to_frame(rect), ref512)
     scores, presence, extra = label_decode.analyse(rect512, ref512, key)
-    _, t = label_decode.bit_stats(scores, key, codec.total_bits())
-    payload = codec.decode_payload(t, key)
+    payload, t, _, _ = label_decode.decode_scores(scores, key)
     return PhotoResult(
         'matched', ref.ref_id, inliers, payload.code if payload.ok else None, float(np.mean(np.abs(t))), coverage,
         fraction, regions, overlay,

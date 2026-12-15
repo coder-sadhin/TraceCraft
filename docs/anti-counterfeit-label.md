@@ -22,7 +22,7 @@ This is *not* a QR code: nothing visible is added. The code lives in imperceptib
 
 | # | Requirement | Implementation | Where |
 |---|---|---|---|
-| I-1 | Embed a numeric code in a designated logo | 12-digit code → CRC-16 + Reed-Solomon → keyed spread pattern in the Cb channel | `watermark/codec.py`, `watermark/embed.py` |
+| I-1 | Embed a numeric code in a designated logo | 12-digit code (+ item binding, issue day, HMAC tag) → Reed-Solomon → keyed spread pattern in the Cb channel | `watermark/codec.py`, `watermark/embed.py` |
 | I-2 | Visually indistinguishable | Chroma-only, perceptually masked, smooth 1.35 mm cells; PSNR ≈ 41 dB, SSIM ≈ 0.993 at strength 5 | `embed.py`, `metrics.py` |
 | I-3 | Ordinary colour printing, < 5 cm | 512 × 512 px at 300 DPI = **43.35 mm** (< 590 px / 50 mm); PNG at 300 DPI and an A4 PDF sheet with cut marks | `labels/views.py` |
 | I-4 | Phone photo upload | `/verify/` page with camera capture, 1–3 photos per check | `templates/labels/verify.html` |
@@ -65,12 +65,26 @@ flowchart LR
 
 ## 4. Payload (code layer) — `watermark/codec.py`
 
-| Step | Bits | Purpose |
+**Version 2 — signed payload (every label issued since the upgrade)**
+
+| Field | Bytes | Purpose |
 |---|---|---|
-| 12-digit code → integer | 40 | `10¹² < 2⁴⁰` |
-| + CRC-16/CCITT | 56 | detects random or wrong decodes |
-| + Reed-Solomon (8 parity bytes) | **120** | corrects 4 byte errors or 8 erasures |
-| XOR with keyed pseudo-random bits | 120 | whitening; no valid code without the secret |
+| version | 1 | format marker (= 2) |
+| 12-digit code | 5 | `10¹² < 2⁴⁰` |
+| item binding | 2 | truncated SHA-256 of the item code: a copied emblem on another piece is flagged |
+| issue day | 2 | days since 2020-01-01 |
+| HMAC tag | 2 | truncated HMAC-SHA256 with the secret over the 10 bytes above; rejects random and forged patterns |
+| + Reed-Solomon (8 parity bytes) | **20 bytes = 160 bits** | corrects 4 byte errors or 8 erasures |
+| XOR with keyed pseudo-random bits | 160 | whitening; no valid code without the secret |
+
+**Version 1 — legacy** (labels printed before the upgrade): code (5 B) + CRC-16 (2 B) + RS (8 B) = 120 bits.
+The decoder scores the photo for both layouts, tries v2 first and falls back to v1, so old labels keep working.
+
+Measured on simulated print → phone photos: both formats 40/40 at normal severity with 0 wrong codes;
+at severity 2.0 v2 reads 24/30 and v1 25/30 (still 0 wrong codes) — each v2 bit has ~6.4 cells instead of ~8.5.
+
+After a successful read, every cell is compared with the recovered bits to produce a **print-damage map**
+(intact ≥ 0.35 agreement, weak, damaged) shown on the result page and returned by the API (`cell_integrity`).
 
 * The **all-zero code is reserved** for "no hidden code".
 * Issued codes carry a **Luhn check digit**; codes starting with `99` are reserved for printer-calibration labels.
@@ -82,7 +96,7 @@ flowchart LR
 
 ### 5.1 Cell layout
 
-The 512 × 512 label is split into **32 × 32 = 1024 cells of 16 px** (1.35 mm when printed). Each of the 120 coded bits is assigned to ~8.5 cells by a keyed permutation, spread over the whole label so that local damage (glare, a scratch) only weakens a bit instead of destroying it. Every cell also gets a keyed ±1 **chip**.
+The 512 × 512 label is split into **32 × 32 = 1024 cells of 16 px** (1.35 mm when printed). Each coded bit (160 in v2, 120 in v1) is assigned to ~6.4 / ~8.5 cells by a keyed permutation, spread over the whole label so that local damage (glare, a scratch) only weakens a bit instead of destroying it. Every cell also gets a keyed ±1 **chip**.
 
 ### 5.2 Embedding — `watermark/embed.py`
 
@@ -115,7 +129,7 @@ The original logo is known, so the decoder subtracts it:
 3. **Edge weighting** `exp(−(∇/40)²)`: tiny misalignments at strong edges would otherwise create false signal.
 4. **Cell scores** = weighted correlation of the residual with the bump, searched over ±2 px shifts.
 5. **Per-bit statistics:** chip-corrected cell scores → mean and *t*-statistic per bit.
-6. **Reed-Solomon decoding with erasures**: the weakest bytes (smallest |t|) are tried as erasures, and the CRC must match.
+6. **Reed-Solomon decoding with erasures**: the weakest bytes (smallest |t|) are tried as erasures, and the HMAC tag (v2) or CRC (v1) must match.
 
 ### 5.5 Multi-photo fusion
 

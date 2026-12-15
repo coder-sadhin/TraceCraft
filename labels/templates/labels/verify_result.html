@@ -22,7 +22,7 @@
         <div class="relative grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8 text-sm">
             <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Decoded code</p><p class="mono text-sm sm:text-base font-semibold mt-1 whitespace-nowrap">{% if scan.decoded_code %}{{ scan.decoded_code|slice:":4" }} {{ scan.decoded_code|slice:"4:8" }} {{ scan.decoded_code|slice:"8:" }}{% else %}—{% endif %}</p></div>
             <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Decoder status</p><p class="text-base sm:text-lg font-semibold mt-1">{{ scan.decoder_status }}{% if scan.error_code %}<span class="block text-[11px] mono text-white/80">{{ scan.error_code }}</span>{% endif %}</p></div>
-            <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Signal strength</p><p class="text-base sm:text-lg font-semibold mt-1">{{ scan.presence|floatformat:1 }} <span class="text-xs font-normal text-white/70">/ 1.6 needed</span></p></div>
+            <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Signal strength</p><p class="text-base sm:text-lg font-semibold mt-1">{{ scan.presence|floatformat:1 }} <span class="text-xs font-normal text-white/70">/ {{ presence_threshold|floatformat:2 }} needed</span></p></div>
             <div class="rounded-2xl bg-black/15 p-4"><p class="text-white/70 text-xs">Photos · time</p><p class="text-base sm:text-lg font-semibold mt-1">{{ scan.photo_count }} · {{ scan.elapsed_ms }} ms</p></div>
         </div>
     </div>
@@ -55,6 +55,43 @@
     </div>
     {% endif %}
 
+    {% if scan.details.payload_version %}
+    <div class="card p-5 mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        <span class="font-semibold text-gray-900"><i class="fas fa-fingerprint text-indigo-500 mr-1"></i>Payload v{{ scan.details.payload_version }}</span>
+        {% if scan.details.payload_version == 2 %}
+        {% if scan.details.issue_date %}<span class="text-gray-600">Issue day <span class="mono">{{ scan.details.issue_date }}</span></span>{% endif %}
+        {% if scan.details.product_hash %}
+        <span class="text-gray-600">Item binding <span class="mono">{{ scan.details.product_hash }}</span></span>
+        {% if scan.label.payload.product_hash == scan.details.product_hash %}<span class="badge bg-emerald-100 text-emerald-700">matches this item</span>
+        {% elif scan.label.payload.product_hash %}<span class="badge bg-red-100 text-red-700">mismatch — copied emblem</span>{% endif %}
+        {% endif %}
+        <span class="text-gray-400 text-xs">HMAC-signed with the TraceCraft secret; a random or forged pattern is rejected.</span>
+        {% else %}
+        <span class="text-gray-500 text-xs">Legacy format: no product binding or signature. Labels issued from now on use the signed v2 payload.</span>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if scan.overlay %}
+    <div class="card p-6 mt-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-sans font-semibold text-gray-900">Print-damage map</h2>
+            <p class="text-sm text-gray-600"><span class="font-semibold text-gray-900">{{ scan.cell_integrity|floatformat:1 }}%</span> of the 1,024 code cells read correctly</p>
+        </div>
+        <div class="grid sm:grid-cols-[12rem_1fr] gap-5 mt-4 items-start">
+            <img src="{{ scan.overlay.url }}" alt="Damaged cells highlighted" class="rounded-2xl w-full shadow">
+            <div class="text-sm text-gray-600 space-y-3">
+                <p>The decoder compared every cell of the label with the code it recovered. Cells that survive printing and lighting stay untouched; the tinted ones did not.</p>
+                <ul class="space-y-1 text-xs">
+                    <li><span class="inline-block w-3 h-3 rounded bg-amber-400 mr-2"></span>Weak ({{ scan.details.damage.weak_pct }}%): still counted, but close to the noise floor.</li>
+                    <li><span class="inline-block w-3 h-3 rounded bg-red-500 mr-2"></span>Damaged ({{ scan.details.damage.damaged_pct }}%): carried the wrong sign — dust, glare, a scratch or a crease.</li>
+                </ul>
+                <p class="text-xs">A few damaged cells are normal and are repaired by the error-correcting code. Large damaged areas mean the label is worn, or the print was too small or too light.</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     {% if product %}
     <div class="card overflow-hidden mt-6 grid sm:grid-cols-[14rem_1fr]">
         {% if product.main_image %}<img src="{{ product.main_image }}" alt="{{ product.name }}" class="w-full h-full object-cover aspect-square sm:aspect-auto">{% endif %}
@@ -77,11 +114,17 @@
     {% endif %}
 
     <div class="grid sm:grid-cols-2 gap-6 mt-6">
-        {% if scan.image %}<div class="card p-4"><p class="text-sm font-semibold text-gray-900 mb-3">Your photo{% if scan.photo_count > 1 %} (1 of {{ scan.photo_count }}){% endif %}</p><img src="{{ scan.image.url }}" class="rounded-2xl w-full max-h-80 object-contain bg-gray-100" alt="Your uploaded photo"></div>{% endif %}
+        {% if scan.image %}<div class="card p-4"><p class="text-sm font-semibold text-gray-900 mb-3">Your photo{% if scan.photo_count > 1 %} ({{ scan.details.source_photo|default:1 }} of {{ scan.photo_count }}){% endif %}</p><img src="{{ scan.image.url }}" class="rounded-2xl w-full max-h-80 object-contain bg-gray-100" alt="Your uploaded photo"></div>{% endif %}
         <div class="card p-6 flex flex-col justify-center items-start">
             <p class="font-semibold text-gray-900">Check another label</p>
             <p class="text-sm text-gray-500 mt-1">Results are based on the hidden code, the label registry and the blockchain record.</p>
             <a href="{% url 'labels:verify' %}" class="btn-primary mt-4"><i class="fas fa-camera"></i> Scan again</a>
+            {% if scan.result != 'genuine' %}
+            <div class="mt-4 pt-4 border-t border-gray-100 w-full">
+                <p class="text-sm text-gray-600">Uploaded a product photo instead? This scanner only reads the printed emblem — certified photos are checked against their invisible certificate.</p>
+                <a href="{% url 'labels:verify_image' %}" class="btn-secondary mt-3 text-sm"><i class="far fa-image"></i> Check it as a product photo</a>
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>

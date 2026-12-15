@@ -1,0 +1,128 @@
+"""Request signing, replay protection, rate limiting and receipts for the v1 API.
+
+Every call must carry four headers:
+
+    X-Api-Key        public client id
+    X-Api-Timestamp  unix seconds (must be within API_CLOCK_SKEW_SECONDS)
+    X-Api-Nonce      random value, usable once
+    X-Api-Signature  hex HMAC-SHA256(secret, "<key>.<timestamp>.<nonce>")
+
+The body is protected by TLS; the signature proves the caller holds the secret
+and the nonce stops a captured request from being replayed. Each successful
+verification returns a compact signed receipt that a third party can check with
+`verify_receipt` / the /api/v1/receipts/verify/ endpoint.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import time
+
+from django.conf import settings
+from django.core.cache import cache
+from django.utils import timezone
+
+from labels.models import ApiClient
+
+RECEIPT_HEADER = {'alg': 'HS256', 'typ': 'JWT', 'kid': 'tracecraft-receipt-v1'}
+
+
+class ApiError(Exception):
+    def __init__(self, status, error_code, message):
+        super().__init__(message)
+        self.status = status
+        self.error_code = error_code
+        self.message = message
+
+    def as_dict(self):
+        return {'status': 'error', 'result': 'error', 'error_code': self.error_code, 'message': self.message}
+
+
+def sign_request(secret: str, key_id: str, timestamp, nonce: str) -> str:
+    message = f'{key_id}.{timestamp}.{nonce}'.encode()
+    return hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+
+
+def _rate_limit(client):
+    """Sliding one-minute window per client using the shared cache."""
+    now = int(time.time())
+    bucket = f'labels-api-rate:{client.key_id}:{now // 60}'
+    cache.add(bucket, 0, timeout=120)
+    try:
+        used = cache.incr(bucket)
+    except ValueError:  # key expired between add and incr
+        cache.add(bucket, 1, timeout=120)
+        used = 1
+    if used > client.rate_limit_per_minute:
+        raise ApiError(429, 'RATE_LIMITED', f'Rate limit of {client.rate_limit_per_minute} requests/minute exceeded.')
+    return client.rate_limit_per_minute - used
+
+
+def authenticate(request):
+    """Validate the signed headers -> (client, remaining quota). Raises ApiError."""
+    key_id = (request.headers.get('X-Api-Key') or '').strip()
+    timestamp = (request.headers.get('X-Api-Timestamp') or '').strip()
+    nonce = (request.headers.get('X-Api-Nonce') or '').strip()
+    signature = (request.headers.get('X-Api-Signature') or '').strip()
+    if not (key_id and timestamp and nonce and signature):
+        raise ApiError(401, 'MISSING_CREDENTIALS', 'Send X-Api-Key, X-Api-Timestamp, X-Api-Nonce and X-Api-Signature.')
+    client = ApiClient.objects.filter(key_id=key_id, is_active=True).first()
+    if client is None:
+        raise ApiError(401, 'UNKNOWN_CLIENT', 'Unknown or disabled API key.')
+    try:
+        ts = int(timestamp)
+    except ValueError:
+        raise ApiError(401, 'BAD_TIMESTAMP', 'X-Api-Timestamp must be unix seconds.') from None
+    if abs(time.time() - ts) > settings.API_CLOCK_SKEW_SECONDS:
+        raise ApiError(401, 'STALE_REQUEST', 'Request timestamp is outside the allowed clock skew.')
+    if len(nonce) < 8 or len(nonce) > 64:
+        raise ApiError(401, 'BAD_NONCE', 'X-Api-Nonce must be 8-64 characters.')
+    expected = sign_request(client.secret, key_id, timestamp, nonce)
+    if not hmac.compare_digest(expected, signature.lower()):
+        raise ApiError(401, 'BAD_SIGNATURE', 'The request signature does not match.')
+    if not cache.add(f'labels-api-nonce:{key_id}:{nonce}', 1, timeout=settings.API_CLOCK_SKEW_SECONDS * 2):
+        raise ApiError(409, 'REPLAYED_REQUEST', 'This nonce was already used. Sign a fresh request.')
+    remaining = _rate_limit(client)
+    ApiClient.objects.filter(pk=client.pk).update(request_count=client.request_count + 1, last_used_at=timezone.now())
+    return client, remaining
+
+
+# --- receipts ----------------------------------------------------------------
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip('=')
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+
+
+def sign_receipt(payload: dict) -> str:
+    """Compact JWS-style receipt for one verification result."""
+    payload = dict(payload)
+    payload.setdefault('iss', 'tracecraft')
+    payload.setdefault('kid', RECEIPT_HEADER['kid'])
+    payload.setdefault('iat', int(time.time()))
+    payload.setdefault('exp', int(time.time()) + settings.API_RECEIPT_TTL_SECONDS)
+    signing_input = f'{_b64(json.dumps(RECEIPT_HEADER, separators=(",", ":")).encode())}.'
+    signing_input += _b64(json.dumps(payload, separators=(',', ':'), default=str).encode())
+    mac = hmac.new(settings.API_RECEIPT_SECRET.encode(), signing_input.encode(), hashlib.sha256).digest()
+    return f'{signing_input}.{_b64(mac)}'
+
+
+def verify_receipt(token: str) -> dict:
+    """Raise ApiError unless `token` is an untampered, unexpired TraceCraft receipt."""
+    parts = (token or '').strip().split('.')
+    if len(parts) != 3:
+        raise ApiError(400, 'BAD_RECEIPT', 'A receipt has three dot-separated parts.')
+    signing_input = f'{parts[0]}.{parts[1]}'
+    mac = hmac.new(settings.API_RECEIPT_SECRET.encode(), signing_input.encode(), hashlib.sha256).digest()
+    if not hmac.compare_digest(_b64(mac), parts[2]):
+        raise ApiError(400, 'BAD_RECEIPT', 'The receipt signature does not match.')
+    try:
+        payload = json.loads(_unb64(parts[1]))
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError(400, 'BAD_RECEIPT', 'The receipt payload is not readable.') from None
+    if int(payload.get('exp', 0)) < time.time():
+        raise ApiError(400, 'EXPIRED_RECEIPT', 'The receipt has expired.')
+    return payload

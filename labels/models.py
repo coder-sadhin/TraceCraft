@@ -97,6 +97,7 @@ class SecurityLabel(models.Model):
     encoded_image = models.ImageField(upload_to='labels/encoded/')
     strength = models.FloatField(default=5.0)
     quality = models.JSONField(default=dict, blank=True)  # psnr / ssim / delta-E vs the original logo
+    payload = models.JSONField(default=dict, blank=True)  # what the hidden payload carries (version, hash, day)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_ISSUED)
     issued_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name='issued_labels')
     created_at = models.DateTimeField(default=timezone.now)
@@ -165,6 +166,8 @@ class ScanRecord(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     label = models.ForeignKey(SecurityLabel, null=True, blank=True, on_delete=models.SET_NULL, related_name='scans')
     image = models.ImageField(upload_to='labels/scans/%Y/%m/')
+    overlay = models.ImageField(upload_to='labels/overlays/%Y/%m/', null=True, blank=True)  # damage map
+    cell_integrity = models.FloatField(default=0)  # % of the 1024 cells that carried the code correctly
     result = models.CharField(max_length=20, choices=RESULT_CHOICES)
     decoder_status = models.CharField(max_length=20)  # ok | not_encoded | error
     error_code = models.CharField(max_length=30, blank=True, default='')
@@ -339,3 +342,38 @@ class ImageCheck(models.Model):
 
     def get_absolute_url(self):
         return reverse('labels:image_result', args=[self.pk])
+
+
+class ApiClient(models.Model):
+    """A third-party integration allowed to call the signed verification API (v1)."""
+
+    name = models.CharField(max_length=100)
+    key_id = models.CharField(max_length=32, unique=True)
+    secret = models.CharField(max_length=64)
+    is_active = models.BooleanField(default=True)
+    rate_limit_per_minute = models.PositiveSmallIntegerField(default=60)
+    request_count = models.PositiveIntegerField(default=0)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return f'{self.name} ({self.key_id})'
+
+    def save(self, *args, **kwargs):
+        if not self.key_id:
+            self.key_id = secrets.token_hex(8)
+        if not self.secret:
+            self.secret = secrets.token_hex(32)
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def generate(cls, name, rate_limit=60):
+        return cls.objects.create(
+            name=name[:100],
+            key_id=secrets.token_hex(8),
+            secret=secrets.token_hex(32),
+            rate_limit_per_minute=rate_limit,
+        )

@@ -75,9 +75,12 @@ class DecodeResult:
     design_id: object = None
     photos_used: int = 0
     details: dict = field(default_factory=dict)
+    overlay_rgb: object = field(default=None, repr=False)  # damage map render (not serialised)
 
     def as_dict(self):
-        return asdict(self)
+        data = asdict(self)
+        data.pop('overlay_rgb', None)
+        return data
 
 
 def error(code, **kw):
@@ -177,15 +180,17 @@ def bit_stats(scores, key, nbits):
 
 
 def analyse(rectified, reference, key):
-    """Best-shift cell scores (normalised) and the single-photo presence."""
-    nbits = codec.total_bits()
+    """Best-shift cell scores (normalised) and the single-photo presence.
+
+    Both payload versions are scored: a legacy (v1) label must not look like
+    noise just because the current format is v2."""
+    folds = (codec.total_bits(2), codec.total_bits(1))
     res, weight, sigma = residual(rectified, reference)
     best = None
     for dy in range(-2, 3):
         for dx in range(-2, 3):
             scores = cell_scores(res, weight, dx, dy)
-            _, t = bit_stats(scores, key, nbits)
-            presence = float(np.mean(np.abs(t)))
+            presence = max(float(np.mean(np.abs(bit_stats(scores, key, nb)[1]))) for nb in folds)
             if best is None or presence > best[0]:
                 best = (presence, scores, (dx, dy))
     presence, scores, shift = best
@@ -193,11 +198,66 @@ def analyse(rectified, reference, key):
     return scores / scale, presence, {'blur_sigma': sigma, 'shift': shift}
 
 
+def decode_scores(scores, key):
+    """Try the signed payload (v2) first, then the legacy format.
+
+    Returns (payload, soft bits, nbits, presence)."""
+    t2 = bit_stats(scores, key, codec.total_bits(2))[1]
+    t1 = bit_stats(scores, key, codec.total_bits(1))[1]
+    p2, p1 = float(np.mean(np.abs(t2))), float(np.mean(np.abs(t1)))
+    payload = codec.decode_payload(t2, key)
+    if payload.ok:
+        return payload, t2, codec.total_bits(2), max(p1, p2)
+    legacy = codec.decode_payload(t1, key)
+    if legacy.ok:
+        return legacy, t1, codec.total_bits(1), max(p1, p2)
+    if p1 > p2:
+        return legacy, t1, codec.total_bits(1), p1
+    return payload, t2, codec.total_bits(2), p2
+
+
+def cell_health(scores, key, nbits, bits):
+    """Per-cell agreement with the recovered bits (>0 = the cell carries the right sign)."""
+    lay = _cached_layout(key, nbits)
+    # recovered bits are the coded bits; the cells carry the scrambled version
+    scrambled = np.asarray(bits, np.uint8) ^ codec.scramble_bits(key, nbits)
+    signs = (scrambled[lay.bit_of_cell].astype(np.float32) * 2 - 1) * lay.chip
+    return scores * signs
+
+
+def damage_stats(agreement):
+    """Intact / weak / damaged cell shares and their 32x32 masks."""
+    good = agreement >= 0.35
+    weak = (agreement >= 0) & ~good
+    bad = agreement < 0
+    total = max(agreement.size, 1)
+    stats = {
+        'intact_pct': round(100 * float(good.sum()) / total, 1),
+        'weak_pct': round(100 * float(weak.sum()) / total, 1),
+        'damaged_pct': round(100 * float(bad.sum()) / total, 1),
+        'cells': int(total),
+    }
+    return stats, good, weak, bad
+
+
+def damage_overlay(rectified, good, weak, bad):
+    """The rectified label with the cells that did not survive printing/lighting tinted."""
+    base = np.asarray(rectified, np.float32)
+    tint = np.zeros_like(base)
+    alpha = np.zeros(base.shape[:2], np.float32)
+    for mask, colour, strength in ((weak, (245, 170, 30), 0.35), (bad, (225, 45, 45), 0.6)):
+        m = np.kron(mask.reshape(GRID, GRID), np.ones((CELL, CELL), np.float32))
+        tint = np.where(m[..., None] > 0, np.array(colour, np.float32), tint)
+        alpha = np.maximum(alpha, m * strength)
+    out = base * (1 - alpha[..., None]) + tint * alpha[..., None]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def decode_rectified(rectified, reference, key):
     """Decode one already-rectified label (used by tests and tools)."""
     scores, presence, extra = analyse(rectified, prepare_logo(reference), key)
-    _, t = bit_stats(scores, key, codec.total_bits())
-    return codec.decode_payload(t, key), presence, t, extra
+    payload, t, _, _ = decode_scores(scores, key)
+    return payload, presence, t, extra
 
 
 # --- public API -----------------------------------------------------------------
@@ -226,7 +286,7 @@ def decode_images(photos, references: dict, key) -> DecodeResult:
     located = [(i, loc) for i, loc in located if loc.ref_id == design]
     reference = refs[design]
 
-    per_photo, usable = [], []
+    per_photo, usable, rectified = [], [], []
     for i, loc in located:
         info = {
             'photo': i + 1,
@@ -248,26 +308,26 @@ def decode_images(photos, references: dict, key) -> DecodeResult:
         info.update(extra, presence=round(presence, 2), problem=problem or '')
         per_photo.append(info)
         usable.append((scores, presence, problem))
+        rectified.append(loc.image)
 
-    nbits = codec.total_bits()
     # weight each photo by how much hidden signal it shows (noise-level presence is ~0.9)
     weights = np.array([max(p - 0.8, 0.05) for _, p, _ in usable])
     combined = sum(w * s for w, (s, _, _) in zip(weights, usable)) / weights.sum()
-    _, t = bit_stats(combined, key, nbits)
-    presence = float(np.mean(np.abs(t)))
-    payload = codec.decode_payload(t, key)
+    used_scores, source = combined, 0
+    payload, t, nbits, presence = decode_scores(used_scores, key)
     if not payload.ok and len(usable) > 1:  # fall back to the single best photo
-        best = int(np.argmax([p for _, p, _ in usable]))
-        _, t1 = bit_stats(usable[best][0], key, nbits)
-        single = codec.decode_payload(t1, key)
-        if single.ok:
-            payload, t, presence = single, t1, usable[best][1]
+        idx = int(np.argmax([p for _, p, _ in usable]))
+        single, t1, nbits1, single_presence = decode_scores(usable[idx][0], key)
+        if single.ok:  # keep the combined result (and its presence) unless the single photo decodes
+            payload, t, nbits = single, t1, nbits1
+            used_scores, presence, source = usable[idx][0], single_presence, idx
 
     details = {
         'photos': per_photo,
         'design_detected': str(design),
         'corrected_bytes': payload.corrected,
         'erasures': payload.erasures,
+        'payload_version': payload.version or None,
     }
     first = per_photo[0]
     details.update(label_px=first['label_px'], sharpness=first['sharpness'])
@@ -276,7 +336,17 @@ def decode_images(photos, references: dict, key) -> DecodeResult:
 
     if payload.ok:
         confidence = float(np.clip((presence - PRESENCE_THRESHOLD) / 3 + 0.5, 0.5, 0.999))
-        return DecodeResult('ok', payload.code, 'Hidden code recovered.', confidence=confidence, **common)
+        stats, good, weak, bad = damage_stats(cell_health(used_scores, key, nbits, payload.bits))
+        details['damage'] = stats
+        details['source_photo'] = source + 1  # the photo the damage map was drawn on
+        overlay = damage_overlay(rectified[source], good, weak, bad)
+        if payload.version == 2:
+            details['product_hash'] = payload.product_hash.hex()
+            issue = payload.issue_date
+            details['issue_date'] = issue.isoformat() if issue else None
+        return DecodeResult(
+            'ok', payload.code, 'Hidden code recovered.', confidence=confidence, overlay_rgb=overlay, **common
+        )  # fmt: skip
 
     problems = [p for _, _, p in usable]
     if presence < PRESENCE_THRESHOLD and any(p is None for p in problems):

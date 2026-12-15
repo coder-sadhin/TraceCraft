@@ -26,6 +26,7 @@ from labels.models import (
     calibration_strength,
     luhn_valid,
 )
+from labels.watermark import codec as wm_codec
 from labels.watermark import decode as wm_decode
 from labels.watermark import embed as wm_embed
 from labels.watermark import metrics as wm_metrics
@@ -130,15 +131,42 @@ def label_hash(code, product_code):
 
 
 # --- issuing ----------------------------------------------------------------
-def issue_label(product, user=None, design=None, request=None):
+def min_design_score():
+    """Print gate: logos below this suitability score cannot be used for a label."""
+    return int(getattr(settings, 'LABEL_MIN_DESIGN_SCORE', 62))
+
+
+def design_score(design):
+    return (design.analysis or {}).get('score')
+
+
+def design_is_printable(design):
+    score = design_score(design)
+    if (design.analysis or {}).get('gate_override'):
+        return True
+    return score is None or score >= min_design_score()
+
+
+def issue_label(product, user=None, design=None, request=None, force=False):
     """Create the item's security label: new code -> encoded logo -> chain anchor."""
     design = design or ensure_default_design()
+    if not force and not design_is_printable(design):
+        score = design_score(design)
+        raise ValueError(
+            f'This logo is not printable as a security label: suitability {score}/100, at least '
+            f'{min_design_score()} is needed. Pick another design, or enable the print-gate override '
+            'for this design in the label admin after testing a printed copy.'
+        )
     with transaction.atomic():
         if product.security_labels.exclude(status=SecurityLabel.STATUS_REVOKED).exists():
             raise ValueError('This item already has an active label. Revoke it first to issue a new one.')
         code = SecurityLabel.generate_code()
+        issue_day = timezone.localdate()
         original = design_rgb(design)
-        encoded = wm_embed.encode(original, code, secret_key(), design.strength)
+        encoded = wm_embed.encode(
+            original, code, secret_key(), design.strength,
+            product_code=product.unique_code, issue_day=issue_day,
+        )  # fmt: skip
         label = SecurityLabel(
             code=code,
             product=product,
@@ -147,6 +175,11 @@ def issue_label(product, user=None, design=None, request=None):
             issued_by=user,
             quality=wm_metrics.report(original, encoded),
             anchor_hash=label_hash(code, product.unique_code),
+            payload={
+                'version': 2,
+                'product_hash': wm_codec.hash_product(product.unique_code).hex(),
+                'issue_day': issue_day.isoformat(),
+            },
         )
         label.encoded_image.save(
             f'label_{product.unique_code}_{code}.png', ContentFile(png_bytes(encoded)), save=False
@@ -283,6 +316,7 @@ def verify_upload(uploaded_files, request=None, source='web', expected_code=''):
         message=result.message,
         presence=round(result.presence, 3),
         confidence=round(result.confidence, 3),
+        cell_integrity=(result.details.get('damage') or {}).get('intact_pct', 0),
         details=result.details,
         elapsed_ms=result.details.get('elapsed_ms', 0),
         photo_count=len(rgbs),
@@ -333,6 +367,12 @@ def verify_upload(uploaded_files, request=None, source='web', expected_code=''):
             )
             scan.details['anchor'] = anchor
             reasons += _copy_signals(label, ip)
+            bound = result.details.get('product_hash')
+            if bound and label.payload.get('version') == 2 and bound != label.payload.get('product_hash'):
+                reasons.append(
+                    'The hidden payload is bound to a different item than this label’s record — '
+                    'the emblem was copied from another piece.'
+                )
             notes = []
             if anchor is not None and anchor.get('unavailable'):
                 # the node is offline: not evidence of forgery, so inform instead of flagging
@@ -352,7 +392,12 @@ def verify_upload(uploaded_files, request=None, source='web', expected_code=''):
                 label.last_scanned_at = timezone.now()
                 label.save(update_fields=['scan_count', 'last_scanned_at'])
     scan.reasons = reasons
-    scan.image.save(f'scan_{timezone.now():%H%M%S}.jpg', ContentFile(_jpeg(rgbs[0])), save=False)
+    source = int(result.details.get('source_photo') or 1) - 1
+    source = source if 0 <= source < len(rgbs) else 0
+    scan.image.save(f'scan_{timezone.now():%H%M%S}.jpg', ContentFile(_jpeg(rgbs[source])), save=False)
+    if getattr(result, 'overlay_rgb', None) is not None:
+        scan.overlay.save(f'damage_{timezone.now():%H%M%S}.png', ContentFile(png_bytes(result.overlay_rgb)),
+                          save=False)  # fmt: skip
     scan.save()
     log_activity(
         'label_scan',

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from labels import admin_views, image_views, views
+from labels import admin_views, api_views, image_views, views
 
 app_name = 'labels'
 
@@ -20,10 +20,12 @@ urlpatterns = [
     path('labels/my-photos/<str:code>/download/', image_views.my_photo_download, name='my_photo_download'),
     # label studio (sellers)
     path('labels/', views.studio, name='studio'),
+    path('labels/batch.pdf', views.download_batch, name='download_batch'),
     path('labels/issue/<str:product_code>/', views.issue, name='issue'),
     path('labels/<int:pk>/', views.detail, name='detail'),
     path('labels/<int:pk>/png/', views.download_png, name='download_png'),
     path('labels/<int:pk>/sheet.pdf', views.download_sheet, name='download_sheet'),
+    path('labels/<int:pk>/print-test.pdf', views.print_test, name='print_test'),
     path('labels/<int:pk>/revoke/', views.revoke, name='revoke'),
     path('labels/<int:pk>/anchor/', views.anchor, name='anchor'),
     path('labels/design/<int:pk>/original.png', views.design_original, name='design_original'),
@@ -47,4 +49,9 @@ urlpatterns = [
     path('api/labels/decode/', views.api_decode, name='api_decode'),
     path('api/labels/verify/', views.api_verify, name='api_verify'),
     path('api/images/verify/', image_views.api_verify_image, name='api_verify_image'),
+    # signed third-party API v1
+    path('api/v1/', api_views.api_v1_info, name='api_v1_info'),
+    path('api/v1/decode/', api_views.api_v1_decode, name='api_v1_decode'),
+    path('api/v1/verify/', api_views.api_v1_verify, name='api_v1_verify'),
+    path('api/v1/receipts/verify/', api_views.api_v1_receipt_verify, name='api_v1_receipt_verify'),
 ]

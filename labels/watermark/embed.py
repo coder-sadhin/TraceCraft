@@ -91,10 +91,10 @@ def prepare_logo(rgb):
     return rgb.astype(np.uint8)
 
 
-def encode(logo_rgb, code: str, key: str, strength=DEFAULT_STRENGTH):
-    """Return the encoded 512x512 RGB uint8 image."""
+def encode(logo_rgb, code: str, key: str, strength=DEFAULT_STRENGTH, product_code='', issue_day=None):
+    """Return the encoded 512x512 RGB uint8 image (signed payload v2)."""
     logo = prepare_logo(logo_rgb)
-    bits = codec.encode_payload(code, key)
+    bits = codec.encode_payload(code, key, product_code=product_code, issue_day=issue_day)
     pattern = signal_pattern(bits, key) * texture_mask(logo) * strength
     ycc = rgb_to_ycbcr(logo)
     ycc[..., 1] += pattern

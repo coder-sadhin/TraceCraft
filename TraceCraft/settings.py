@@ -297,6 +297,17 @@ BLOCKCHAIN_CHAIN_ID = int(os.getenv('BLOCKCHAIN_CHAIN_ID', 1337))
 # Secret that scrambles the hidden code. Labels printed with one secret can
 # only be decoded with the same secret: set it once (env LABEL_SECRET) and keep it.
 LABEL_SECRET = os.getenv('LABEL_SECRET', 'tracecraft-labels-dev-secret-change-me')
+# Print gate: a logo whose suitability score is below this cannot be used for a
+# label (62 = "good" on the 0-100 design score). Admins can still force it.
+LABEL_MIN_DESIGN_SCORE = int(os.getenv('LABEL_MIN_DESIGN_SCORE', '62'))
+
+# Third-party verification API (v1): request signing, replay window and receipts.
+API_RECEIPT_SECRET = os.getenv('API_RECEIPT_SECRET', LABEL_SECRET)
+API_CLOCK_SKEW_SECONDS = int(os.getenv('API_CLOCK_SKEW_SECONDS', '300'))
+API_RECEIPT_TTL_SECONDS = int(os.getenv('API_RECEIPT_TTL_SECONDS', '86400'))
+# Public scan endpoints decode images on the CPU: cap requests per IP per minute.
+LABEL_PUBLIC_RATE_LIMIT = int(os.getenv('LABEL_PUBLIC_RATE_LIMIT', '30'))
+LABEL_API_RATE_LIMIT = int(os.getenv('LABEL_API_RATE_LIMIT', '60'))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 
@@ -318,4 +329,7 @@ if os.getenv('HTTPS', '0') == '1':
     SECURE_HSTS_SECONDS = int(os.getenv('HSTS_SECONDS', 60 * 60 * 24 * 30))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# Set TRUST_X_FORWARDED_FOR=1 only when a reverse proxy (nginx, a load balancer) sets the header;
+# without a proxy, clients could fake it to bypass rate limits.
+TRUST_X_FORWARDED_FOR = os.getenv('TRUST_X_FORWARDED_FOR', '0') == '1'
 CSRF_TRUSTED_ORIGINS = [o for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o]

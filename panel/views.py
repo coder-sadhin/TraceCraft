@@ -159,6 +159,9 @@ def change_role(request, user_id):
     if user.pk == request.user.pk:
         messages.error(request, 'Cannot change your own role.')
         return redirect('panel:users')
+    if user.is_admin:
+        messages.error(request, 'Cannot change the role of another admin. Deactivate the account instead.')
+        return redirect('panel:users')
     role = request.POST.get('role', User.ROLE_USER)
     if role not in dict(User.ROLE_CHOICES):
         messages.error(request, 'Invalid role.')
@@ -206,10 +209,14 @@ def unsuspend_user(request, user_id):
 @require_POST
 def verify_user(request, user_id):
     user = _target_user(request, user_id)
+    was_unverified = not user.verified_email
     user.verified_email = True
-    user.is_active = True
     user.email_token = None
-    user.save(update_fields=['verified_email', 'is_active', 'email_token'])
+    fields = ['verified_email', 'email_token']
+    if was_unverified:  # only lift the "awaiting verification" deactivation, not an admin block
+        user.is_active = True
+        fields.append('is_active')
+    user.save(update_fields=fields)
     log_activity('admin_user_verify', request, data={'target_user_id': user.pk})
     messages.success(request, f'{user.display_name} email verified by admin.')
     return redirect('panel:users')
@@ -252,6 +259,9 @@ def pending_products(request):
 @require_POST
 def approve_product(request, product_id):
     product = get_object_or_404(Product, pk=product_id)
+    if product.is_approved and product.is_listed:
+        messages.info(request, f'"{product.name}" is already approved and listed.')
+        return redirect(request.POST.get('next') or 'panel:pending_products')
     token = services.approve_product(product, request.user, request)
     messages.success(request, f'Product "{product.name}" approved and listed.')
     if token is not None:
@@ -266,6 +276,15 @@ def approve_product(request, product_id):
 @require_POST
 def reject_product(request, product_id):
     product = get_object_or_404(Product, pk=product_id)
+    pending = product.transfers.filter(
+        status__in=[OwnershipTransfer.STATUS_PENDING_PAYMENT, OwnershipTransfer.STATUS_PENDING_VERIFICATION]
+    )
+    if product.status == Product.STATUS_PENDING_SALE or pending.exists():
+        messages.error(
+            request,
+            'This item has an order in progress. Resolve or cancel that transfer first, then reject the item.',
+        )
+        return redirect('panel:pending_products')
     reason = request.POST.get('reason', '').strip() or 'Does not meet platform standards.'
     product.is_approved = False
     product.is_listed = False
@@ -393,6 +412,9 @@ def resolve_transfer(request, transfer_id):
             )
     except ValueError as exc:
         messages.error(request, str(exc))
+    except Exception:  # chain node errors, timeouts: report instead of a 500
+        logger.exception('Transfer resolution failed')
+        messages.error(request, 'The transfer could not be completed. Check the blockchain settings and try again.')
     return redirect('panel:transfer_detail', transfer_id=transfer.pk)
 
 
@@ -425,6 +447,13 @@ def pay_seller(request, transfer_id):
     transfer.seller_paid_notes = request.POST.get('notes', '')
     transfer.save()
     amount = transfer.seller_receives()
+    log_activity(
+        'admin_seller_paid',
+        request,
+        user=request.user,
+        product=transfer.product,
+        data={'transfer_id': transfer.pk, 'amount': str(amount)},
+    )
     notify.create_notification(
         transfer.from_user,
         'Payment Received',
@@ -463,6 +492,10 @@ def mark_payout_paid(request, payout_id):
     payout.payment_method = request.POST.get('payment_method', 'bank_transfer')
     payout.reference = request.POST.get('reference', '')
     payout.save()
+    log_activity(
+        'admin_royalty_paid', request, user=request.user,
+        data={'payout_id': payout.pk, 'amount': str(payout.amount), 'method': payout.payment_method},
+    )  # fmt: skip
     notify.notify_royalty_paid(payout.creator, payout.amount, payout.transfer)
     messages.success(request, f'Royalty payout #{payout.pk} marked as paid.')
     return redirect('panel:payouts')
@@ -532,8 +565,15 @@ def _csv_response(filename, header, rows):
     response['Content-Disposition'] = f'attachment; filename={filename}'
     writer = csv.writer(response)
     writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerows([[_csv_cell(c) for c in row] for row in rows])
     return response
+
+
+def _csv_cell(value):
+    """Neutralise spreadsheet formulas in user-supplied text (names, references…)."""
+    if isinstance(value, str) and value[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + value
+    return value
 
 
 def _fmt(dt):
@@ -640,6 +680,10 @@ def save_category(request, category_id=None):
 @require_POST
 def toggle_category(request, category_id):
     category = get_object_or_404(Category, pk=category_id)
+    if category.is_active and category.products.filter(is_listed=True).exists():
+        count = category.products.filter(is_listed=True).count()
+        messages.error(request, f'Cannot deactivate "{category.name}" — {count} listed product(s) use it.')
+        return redirect('panel:categories')
     category.is_active = not category.is_active
     category.save(update_fields=['is_active'])
     messages.success(request, f'Category "{category.name}" {"activated" if category.is_active else "deactivated"}.')
@@ -726,13 +770,18 @@ def settings_view(request):
         platform.save()
         profile.bank_details = request.POST.get('bank_details', '').strip()
         qr = request.FILES.get('payment_qr')
-        if qr:
-            if is_valid_upload(qr):
-                profile.payment_qr = qr
-            else:
-                messages.error(request, 'Invalid image format. Use JPG, PNG, GIF or WEBP (max 5 MB).')
+        qr_rejected = bool(qr) and not is_valid_upload(qr)
+        if qr and not qr_rejected:
+            profile.payment_qr = qr
         profile.save()
-        messages.success(request, 'Settings saved successfully!')
+        if qr_rejected:
+            messages.warning(
+                request,
+                'Fees and bank details were saved, but the payment QR was not changed '
+                '(use JPG, PNG, GIF or WEBP, max 5 MB).',
+            )
+        else:
+            messages.success(request, 'Settings saved successfully!')
         return redirect('panel:settings')
     return render(request, 'panel/settings.html', {'platform': platform, 'admin_profile': profile})
 
@@ -807,8 +856,12 @@ def blockchain_deploy(request):
 @admin_required
 @require_POST
 def blockchain_wallets(request):
-    created = chain.setup_all_wallets()
-    messages.success(request, f'Created {created} wallet(s). Every user now has an on-chain address.')
+    try:
+        created = chain.setup_all_wallets()
+        messages.success(request, f'Created {created} wallet(s). Every user now has an on-chain address.')
+    except Exception as exc:
+        logger.exception('Wallet setup failed')
+        messages.error(request, f'Wallet setup failed: {exc}')
     return redirect('panel:blockchain')
 
 
@@ -818,7 +871,12 @@ def blockchain_sync(request):
     if not chain.get_config().enabled:
         messages.error(request, 'Blockchain is disabled. Enable it first.')
         return redirect('panel:blockchain')
-    result = chain.sync_all()
+    try:
+        result = chain.sync_all()
+    except Exception as exc:
+        logger.exception('Blockchain sync failed')
+        messages.error(request, f'Sync failed: {exc}')
+        return redirect('panel:blockchain')
     level = messages.WARNING if result['failed'] else messages.SUCCESS
     messages.add_message(
         request,
@@ -836,7 +894,12 @@ def blockchain_sync_product(request, product_id):
     if not product.is_approved:
         messages.error(request, 'Only approved products can be minted.')
     else:
-        token, records = chain.sync_product(product)
+        try:
+            token, records = chain.sync_product(product)
+        except Exception as exc:
+            logger.exception('Product sync failed')
+            messages.error(request, f'Sync failed for {product.unique_code}: {exc}')
+            return redirect(request.POST.get('next') or 'panel:blockchain')
         if token is None:
             messages.error(request, 'Blockchain is disabled.')
         elif token.is_minted and all(r.status == ChainTransfer.STATUS_CONFIRMED for r in records):
@@ -850,7 +913,12 @@ def blockchain_sync_product(request, product_id):
 @admin_required
 @require_POST
 def blockchain_verify(request):
-    result = chain.verify_chain()
+    try:
+        result = chain.verify_chain()
+    except Exception as exc:
+        logger.exception('Chain verification failed')
+        messages.error(request, f'Verification could not run: {exc}')
+        return redirect('panel:blockchain')
     request.session['chain_verify_result'] = result
     if result['valid']:
         messages.success(

@@ -14,7 +14,7 @@
 [![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-![Tests](https://img.shields.io/badge/tests-83%20passing-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-100%20passing-2ea44f?style=flat-square)
 ![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
 ![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
 ![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
@@ -190,9 +190,10 @@ Open `/trace/TC-2026-1010/` to see the public provenance page with the on-chain 
 <details>
 <summary><b>4 · Print the invisible security label</b> — product page → <i>Security label</i></summary>
 
-1. On your piece click **Security label → Issue label**. A unique 12-digit code (Luhn-checked) is generated and its fingerprint is **anchored** on the chain.
-2. Download the **PNG** (512 × 512 px) or the **A4 PDF** with cut marks; print at **100 %** → 4.33 cm.
-3. Stick it on the piece or its box. Nothing visible reveals the code.
+1. Open **Security labels** (`/labels/`) and click **Create label** next to the piece. A unique 12-digit code (Luhn-checked) is generated, hidden in the emblem as a **signed v2 payload** (code + item binding + issue day + HMAC tag) and its fingerprint is **anchored** on the chain.
+2. Print the **printer test page** once and check the 100 mm ruler (see [Printing labels](#%EF%B8%8F-printing-labels--step-by-step-tested-on-a-canon-pixma-mg2500-over-usb)).
+3. Download the **A4 sheet** (6/12/15 copies, optional batch/lot), the **PNG** (512 × 512 px) or a **batch PDF** for several pieces; print at **100 %** → 4.33 cm.
+4. Stick it on the piece or its box. Nothing visible reveals the code.
 
 ```bash
 # the same from the terminal
@@ -231,6 +232,7 @@ If the blockchain node is offline the sale still completes; the chain write is *
 
 1. Take 1–3 phone photos of the label (fill the frame, good light, no glare) and upload them.
 2. The decoder finds the emblem, straightens it, reads the 1 024 cells, repairs errors and checks the records.
+3. The result page shows the verdict, the **payload** (v2: issue day + “matches this item”), a **print-damage map** (% of cells intact) and the piece's on-chain history.
 
 | Verdict | Meaning |
 | --- | --- |
@@ -396,7 +398,7 @@ The Django admin (Jazzmin) is at `/management/`.
 ```mermaid
 flowchart LR
     A["🏺 Item"] --> B["🔢 12-digit code"]
-    B --> C["🧬 CRC-16 + Reed-Solomon<br/>+ secret scrambling"]
+    B --> C["🧬 Signed payload v2<br/>code + item hash + issue day + HMAC tag<br/>+ Reed-Solomon + secret scrambling"]
     C --> D["🎨 Hide in logo colours<br/>(blue-yellow channel)"]
     D --> E["🖨️ Print 4.3 cm label"]
     E --> F["📱 Phone photo"]
@@ -418,6 +420,21 @@ flowchart LR
 | **Original logo → all zeros** | Presence test returns **`000000000000`** |
 | **Unreadable → error** | Error codes: `LOGO_NOT_FOUND` · `TOO_SMALL` · `TOO_BLURRY` · `TOO_DARK` · `OVEREXPOSED` · `UNREADABLE` |
 | **Authenticity verification** | Code → label registry → product → **blockchain anchor** + copy detection |
+| **Tamper-proof payload** | **v2** (all new labels): 12-digit code + 2-byte **item binding** + **issue day** + 2-byte **HMAC tag**, Reed-Solomon protected (160 bits). Old **v1** labels (code + CRC-16) still decode. |
+| **Print-damage map** | After a read, every one of the 1 024 cells is checked against the recovered code: the result page shows the % of intact cells and tints weak / damaged cells |
+
+### Payload format
+
+| | v2 (current, every new label) | v1 (legacy) |
+| --- | --- | --- |
+| Content | version · code (5 B) · item hash (2 B) · issue day (2 B) · HMAC tag (2 B) | code (5 B) · CRC-16 (2 B) |
+| Error correction | Reed-Solomon, 8 parity bytes (repairs 4 bytes) | same |
+| Size | 160 bits | 120 bits |
+| Rejects random / forged patterns | HMAC tag with the secret | CRC |
+| Simulated print → phone (40 photos) | **40/40**, 0 wrong codes | 40/40, 0 wrong codes |
+| Harsh conditions (severity 2.0, 30 photos) | 24/30, **0 wrong codes** | 25/30, 0 wrong codes |
+
+The decoder tries v2 first and falls back to v1, so labels printed before the upgrade keep working.
 
 ### Verdicts
 
@@ -448,8 +465,27 @@ flowchart LR
 <img src="docs/screenshots/labels_admin.jpg" alt="Labels overview" width="49%" />
 </div>
 
+### 🖨️ Printing labels — step by step (tested on a Canon PIXMA MG2500 over USB)
+
+1. **Set up the printer** in the operating system (Linux: CUPS — check with `lpstat -p`; Windows/macOS: the normal printer settings).
+2. **Print the printer test page first** — label page → *Printer test page* (or `python manage.py label_print <item> --test`).
+   It contains a **100 mm ruler**, a **43.3 mm calibration square**, the real label and grey/colour patches.
+   Measure: the ruler must be exactly 100 mm. If not, switch off *Fit to page* / *Scale to fit* and print again.
+3. **Print the labels** — *A4 sheet (PDF)* with a batch/lot and 6/12/15 copies, or *Batch PDF* in the label studio
+   (one page per item). Every sheet has cut marks and a 50 mm scale bar.
+4. **Cut and attach** the label to the piece or its box.
+5. **Test it**: photograph a printed label on `/verify/` — you should get **Genuine** and a damage map with most cells intact.
+6. If it does not read reliably on your printer, run **Admin → Printer calibration** and apply the recommended strength.
+
+```bash
+python manage.py label_print TC-2026-1016 --test                    # printer test page → default printer
+python manage.py label_print TC-2026-1016 --copies 12 --lot 2026-A   # label sheet, marks the label as printed
+python manage.py label_print TC-2026-1016 --printer MG2500 --out labels.pdf --dry-run   # save only
+```
+
 > 🖨️ **Printing tips:** print at **100% / Actual size** (turn off *Fit to page*), colour, best quality, matte or sticker paper.
 > 📸 **Photo tips:** even light, no glare, 10–20 cm away, label fills the frame, tap to focus.
+> 🛑 **Print gate:** a logo design scoring below **62/100** cannot be used for labels (its code would not survive printing). Admins can override it per design after testing a printed copy.
 
 ---
 
@@ -580,34 +616,77 @@ python manage.py chain status | mode local|ethereum | deploy | wallets | sync | 
 
 ## 🔌 REST API
 
+### Public endpoints (no account; rate-limited per IP)
+
 ```bash
-# decoder only → {status: ok | not_encoded | error, code, error_code, confidence}
+# decoder only → {status: ok | not_encoded | error, code, error_code, payload_version, damage}
 curl -F "image=@photo.jpg" http://127.0.0.1:8000/api/labels/decode/
 
 # full verification (decode + registry + blockchain) → verdict + product info
 curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/labels/verify/
+
+# product photo check → certified | edited | uncertified | unknown_code | not_found | error
+curl -F "image=@found_online.jpg" http://127.0.0.1:8000/api/images/verify/
 ```
 
 <details>
-<summary><b>Example response</b></summary>
+<summary><b>Example response</b> (<code>/api/labels/verify/</code>)</summary>
 
 ```json
 {
   "result": "genuine",
   "decoder_status": "ok",
-  "code": "440559959497",
-  "error_code": null,
+  "code": "728204138792",
+  "payload_version": 2,
+  "issue_date": "2026-12-15",
+  "cell_integrity": 94.6,
   "reasons": [],
   "product": {
-    "code": "TC-2026-1004",
-    "name": "Cobalt Drip Cylinder Vase",
-    "creator": "mei_lin",
-    "trace_url": "http://127.0.0.1:8000/trace/TC-2026-1004/"
+    "code": "TC-2026-1016",
+    "name": "Turquoise Fez Bottle",
+    "creator": "omar_haddad",
+    "trace_url": "http://127.0.0.1:8000/trace/TC-2026-1016/"
   }
 }
 ```
 
 </details>
+
+Limits: `LABEL_PUBLIC_RATE_LIMIT` (web scans, default 30/min) and `LABEL_API_RATE_LIMIT` (default 60/min) per IP → HTTP **429**.
+
+### Signed partner API v1 (for shops, apps and marketplaces)
+
+Create a client in **Django admin → Api clients** (`/management/`), which gives a `key_id` and a `secret`.
+Each request is signed; every verification returns a **signed receipt** that anyone can check later.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/` | Discovery document |
+| `POST /api/v1/decode/` | Hidden code only + receipt |
+| `POST /api/v1/verify/` | Full verdict + receipt |
+| `POST /api/v1/receipts/verify/` | Check a receipt (no credentials) |
+
+```python
+import hashlib, hmac, secrets, time, requests
+
+KEY, SECRET = "your_key_id", "your_secret"
+ts, nonce = str(int(time.time())), secrets.token_hex(12)
+sig = hmac.new(SECRET.encode(), f"{KEY}.{ts}.{nonce}".encode(), hashlib.sha256).hexdigest()
+r = requests.post("http://127.0.0.1:8000/api/v1/verify/",
+                  headers={"X-Api-Key": KEY, "X-Api-Timestamp": ts, "X-Api-Nonce": nonce, "X-Api-Signature": sig},
+                  files={"image": open("label_photo.jpg", "rb")})
+print(r.json()["result"], r.headers["X-RateLimit-Remaining"])
+receipt = r.json()["receipt"]
+print(requests.post("http://127.0.0.1:8000/api/v1/receipts/verify/", data={"receipt": receipt}).json()["valid"])
+```
+
+| Error | HTTP | Meaning |
+| --- | :-: | --- |
+| `MISSING_CREDENTIALS` / `UNKNOWN_CLIENT` / `BAD_SIGNATURE` | 401 | Headers missing, key unknown/disabled, wrong secret |
+| `STALE_REQUEST` | 401 | Timestamp more than 5 minutes off |
+| `REPLAYED_REQUEST` | 409 | Nonce already used |
+| `RATE_LIMITED` | 429 | Per-client limit exceeded |
+| `BAD_RECEIPT` / `EXPIRED_RECEIPT` | 400 | Receipt tampered with or older than 24 h |
 
 ---
 
@@ -627,7 +706,9 @@ curl -F "image=@photo1.jpg" -F "image=@photo2.jpg" http://127.0.0.1:8000/api/lab
 | `python manage.py label_codec benchmark --n 40` | Quick robustness benchmark |
 | `python manage.py label_evaluate` | Full evaluation → `docs/evaluation/` |
 | `python manage.py certify_images` | Certify photos uploaded before the feature |
-| `python manage.py test` | 83 automated tests |
+| `python manage.py label_print <item> [--test] [--copies N] [--lot L] [--printer Q]` | Print a label sheet or the printer test page through CUPS |
+| `python manage.py prune_scans --days 365 [--dry-run]` | Delete old scan photos (privacy) |
+| `python manage.py test` | 100 automated tests |
 
 ---
 
@@ -673,6 +754,10 @@ TraceCraft/
 | `EMAIL_BACKEND` (env) | console in DEBUG | Confirmation emails print in the terminal during development |
 | `HTTPS` (env) | `0` | Set `1` behind HTTPS: secure cookies, HSTS, HTTP→HTTPS redirect |
 | `CSRF_TRUSTED_ORIGINS` (env) | empty | Comma-separated, e.g. `https://tracecraft.example.com` |
+| `TRUST_X_FORWARDED_FOR` (env) | `0` | Set `1` only behind a reverse proxy; otherwise clients could fake their IP to dodge rate limits |
+| `LABEL_MIN_DESIGN_SCORE` (env) | `62` | Print gate for logo designs |
+| `LABEL_PUBLIC_RATE_LIMIT` / `LABEL_API_RATE_LIMIT` (env) | `30` / `60` | Scans per IP per minute |
+| `API_RECEIPT_SECRET` (env) | `LABEL_SECRET` | Signs partner-API receipts |
 
 Always on: `nosniff`, `same-origin` referrer policy, `SAMEORIGIN` frames, HTTP-only session cookie,
 styled **404 / 403 / 500** pages (shown when `DEBUG=False`).
@@ -681,7 +766,7 @@ styled **404 / 403 / 500** pages (shown when `DEBUG=False`).
 
 ## 🧪 Quality
 
-- ✅ **83 automated tests** (incl. 6 end-to-end journeys and page, auth and error-page checks): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ **100 automated tests** (incl. 6 end-to-end journeys, page/auth/error-page checks, signed payload v2, partner API, receipts, rate limits and print PDFs): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
 - ✅ **Responsive audit**: a headless-browser script opens all 175 pages as visitor, buyer, seller and admin at **390 px** (phone) and **768 px** (tablet) and checks HTTP status, horizontal overflow and JavaScript errors — all clean
 - ✅ Accessibility basics: skip-to-content link, visible keyboard focus, labelled icon buttons, `autocomplete` on sign-in forms, reduced-motion support

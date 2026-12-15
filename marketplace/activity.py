@@ -4,9 +4,15 @@ logger = logging.getLogger(__name__)
 
 
 def client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded:
-        return forwarded.split(',')[0].strip()
+    """The caller's IP. X-Forwarded-For is only trusted behind a known reverse proxy
+    (settings.TRUST_X_FORWARDED_FOR): otherwise any client could send a fake header to
+    dodge rate limits or fake the "scanned from many places" copy signal."""
+    from django.conf import settings
+
+    if getattr(settings, 'TRUST_X_FORWARDED_FOR', False):
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+        if forwarded:
+            return forwarded.split(',')[0].strip()
     return request.META.get('REMOTE_ADDR')
 
 

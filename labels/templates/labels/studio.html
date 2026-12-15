@@ -21,6 +21,24 @@
     </div>
 </section>
 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    {% if not design_ready %}
+    <div class="card p-5 mb-6 border-amber-200 bg-amber-50 text-sm text-amber-900">
+        <p class="font-semibold"><i class="fas fa-triangle-exclamation mr-2"></i>No printable logo design yet</p>
+        <p class="mt-1">A label can only be issued from a logo with a suitability score of at least {{ min_score }}/100 — otherwise the hidden code will not survive printing. Ask an administrator to add or fix a design in <span class="mono">Admin → Label designs</span>.</p>
+    </div>
+    {% endif %}
+    {% if batch_codes %}
+    <form method="get" action="{% url 'labels:download_batch' %}" class="card p-4 mb-6 flex flex-wrap items-center gap-3">
+        <input type="hidden" name="codes" value="{{ batch_codes }}">
+        <span class="text-sm font-semibold text-gray-900"><i class="fas fa-layer-group mr-2 text-indigo-600"></i>Batch print</span>
+        <input name="lot" class="input text-sm max-w-48" placeholder="Batch / lot" maxlength="40">
+        <select name="copies" class="text-sm border border-gray-200 rounded-full px-3 py-1.5 bg-white">
+            <option value="1">1 copy each</option><option value="2" selected>2 copies each</option><option value="4">4 copies each</option>
+        </select>
+        <button class="btn-secondary text-sm" type="submit"><i class="fas fa-file-pdf"></i> Batch PDF</button>
+        <span class="text-xs text-gray-500">One page per item, exact size, with cut marks and a 50 mm scale check.</span>
+    </form>
+    {% endif %}
     <div class="card overflow-x-auto">
         <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-5 py-3">Item</th><th class="px-5 py-3">Label</th><th class="px-5 py-3">Scans</th><th class="px-5 py-3 text-right"></th></tr></thead>
@@ -32,11 +50,14 @@
                 <td class="px-5 py-4">{{ row.label.scan_count|default:"—" }}</td>
                 <td class="px-5 py-4 text-right">
                     {% if row.label %}<a href="{{ row.label.get_absolute_url }}" class="btn-secondary text-xs py-1.5 px-4"><i class="fas fa-print"></i> Open</a>
-                    {% elif row.can_issue %}
+                    {% elif row.can_issue and design_ready %}
                     <form method="post" action="{% url 'labels:issue' row.product.unique_code %}" class="inline-flex items-center gap-2" x-data="{ busy: false }" @submit="busy = true">{% csrf_token %}
-                        {% if designs|length > 1 %}<select name="design" class="text-xs border border-gray-200 rounded-full px-3 py-1.5 bg-white">{% for d in designs %}<option value="{{ d.pk }}" {% if d.is_default %}selected{% endif %}>{{ d.name|truncatechars:24 }}</option>{% endfor %}</select>{% endif %}
+                        {% if designs|length > 1 %}<select name="design" class="text-xs border border-gray-200 rounded-full px-3 py-1.5 bg-white">{% for d in designs %}<option value="{{ d.design.pk }}" {% if d.design.is_default %}selected{% endif %} {% if not d.printable %}disabled{% endif %}>{{ d.design.name|truncatechars:20 }}{% if d.score is not None %} · {{ d.score }}/100{% endif %}</option>{% endfor %}</select>{% endif %}
                         <button class="btn-primary text-xs py-1.5 px-4" :disabled="busy"><i class="fas" :class="busy ? 'fa-circle-notch fa-spin' : 'fa-shield-halved'"></i> Create label</button>
-                    </form>{% endif %}
+                    </form>
+                    {% elif row.can_issue %}
+                    <span class="text-xs text-amber-700" title="The selected logo cannot be printed reliably"><i class="fas fa-ban mr-1"></i> No printable design</span>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}<tr><td colspan="4" class="p-12 text-center text-gray-500"><i class="fas fa-box-open text-3xl text-gray-300 mb-3 block"></i>No approved items yet. Labels can be created once an item is approved.</td></tr>{% endfor %}

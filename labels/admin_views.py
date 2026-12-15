@@ -97,7 +97,9 @@ def designs(request):
 @admin_required
 def design_detail(request, pk):
     design = get_object_or_404(LabelDesign.objects.annotate(label_total=Count('labels')), pk=pk)
-    return render(request, 'labels/design_detail.html', {'design': design, 'label_mm': LABEL_MM})
+    return render(request, 'labels/design_detail.html', {
+        'design': design, 'label_mm': LABEL_MM, 'min_score': services.min_design_score(),
+    })  # fmt: skip
 
 
 @admin_required
@@ -132,6 +134,18 @@ def design_action(request, pk):
             messages.success(request, f'Strength set to {design.strength}. It applies to labels issued from now on.')
         except (TypeError, ValueError):
             messages.error(request, 'Invalid strength.')
+    elif action == 'gate_override':
+        design.analysis = dict(design.analysis or {})
+        design.analysis['gate_override'] = not design.analysis.get('gate_override')
+        design.save(update_fields=['analysis'])
+        if design.analysis['gate_override']:
+            messages.warning(
+                request,
+                f'Print gate overridden for "{design.name}". Labels can now be issued from this logo even if the '
+                'suitability score is below the threshold — test a printed copy before rolling it out.',
+            )
+        else:
+            messages.success(request, f'Print gate override removed from "{design.name}".')
     elif action == 'retest':
         services.rerun_self_test(design)
         messages.success(request, 'Analysis and self-test refreshed.')

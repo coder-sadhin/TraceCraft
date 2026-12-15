@@ -36,15 +36,33 @@
             {% elif label.status != 'revoked' %}
             <div class="card p-5 space-y-3">
                 <p class="font-semibold text-gray-900"><i class="fas fa-print mr-2 text-indigo-600"></i>Print</p>
+                <form method="get" action="{% url 'labels:download_sheet' label.pk %}" class="flex flex-wrap items-end gap-2">
+                    <label class="text-xs text-gray-500">Batch / lot
+                        <input name="lot" class="input text-sm mt-1" placeholder="e.g. 2026-A" maxlength="40">
+                    </label>
+                    <label class="text-xs text-gray-500">Copies
+                        <select name="copies" class="text-sm border border-gray-200 rounded-full px-3 py-1.5 bg-white mt-1">
+                            <option>6</option><option selected>12</option><option>15</option>
+                        </select>
+                    </label>
+                    <button class="btn-primary" type="submit"><i class="fas fa-file-pdf"></i> A4 sheet (PDF)</button>
+                </form>
                 <div class="flex flex-wrap gap-2">
-                    <a href="{% url 'labels:download_sheet' label.pk %}?copies=12" class="btn-primary"><i class="fas fa-file-pdf"></i> A4 sheet (PDF)</a>
                     <a href="{% url 'labels:download_png' label.pk %}" class="btn-secondary"><i class="fas fa-image"></i> PNG · 300 DPI</a>
+                    <a href="{% url 'labels:print_test' label.pk %}" class="btn-secondary"><i class="fas fa-ruler-combined"></i> Printer test page</a>
                 </div>
                 <ul class="text-xs text-gray-500 space-y-1 list-disc ml-4">
+                    <li>Print the <strong>printer test page</strong> first: the ruler must measure exactly 100 mm.</li>
                     <li>Print at <strong>100% / Actual size</strong> — turn off "Fit to page".</li>
                     <li>Use colour mode, best quality; matte paper or sticker paper works best.</li>
                     <li>Test it: photograph a printed label on the <a href="{% url 'labels:verify' %}" class="text-indigo-600">verify page</a>.</li>
                 </ul>
+                {% if label.payload %}
+                <p class="text-xs text-gray-500 pt-3 border-t border-gray-100">
+                    Hidden payload v{{ label.payload.version }} · product binding <span class="mono">{{ label.payload.product_hash }}</span>
+                    · issued {{ label.payload.issue_day }}{% if label.quality.psnr %} · {{ label.quality.psnr }} dB{% endif %}
+                </p>
+                {% endif %}
             </div>
             <form method="post" action="{% url 'labels:revoke' label.pk %}" class="card p-5" x-data="{ open: false }" @submit="if(!confirm('Revoke this label? Scans will show as suspicious.')) $event.preventDefault()">{% csrf_token %}
                 <button type="button" @click="open = !open" class="text-sm text-red-600 font-semibold"><i class="fas fa-ban mr-1"></i> Revoke label (lost, damaged or copied)</button>
