@@ -231,6 +231,13 @@ class EvaluationRun(models.Model):
         return int((end - self.started_at).total_seconds())
 
 
+def certificate_upload_path(instance, filename):
+    """Public display copies live under products/certified/ (shown on the shop);
+    personal downloads live under certified/ (served only through permission-checked views)."""
+    folder = 'products/certified' if instance.kind == ImageCertificate.KIND_DISPLAY else 'certified'
+    return f'{folder}/{filename}'
+
+
 class ImageCertificate(models.Model):
     """An invisible certificate hidden in a copy of a product photo.
 
@@ -255,7 +262,7 @@ class ImageCertificate(models.Model):
     product_code = models.CharField(max_length=50)
     product_name = models.CharField(max_length=200)
     reference_name = models.CharField(max_length=255)  # storage path of the ORIGINAL photo
-    encoded_file = models.FileField(upload_to='certified/', blank=True)
+    encoded_file = models.FileField(upload_to=certificate_upload_path, blank=True)
     quality = models.JSONField(default=dict, blank=True)
     downloaded_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
                                       related_name='image_downloads')  # fmt: skip
