@@ -25,7 +25,7 @@
         </div>
         <div class="card p-6">
             <h2 class="font-semibold mb-3">Payment receipt</h2>
-            {% if transfer.payment_receipt %}<a href="{{ transfer.payment_receipt.url }}" target="_blank"><img src="{{ transfer.payment_receipt.url }}" alt="Receipt (open)" class="max-h-96 rounded-xl border"></a>
+            {% if transfer.payment_receipt %}<a href="{% url 'labels:receipt' transfer.pk %}" target="_blank"><img src="{% url 'labels:receipt' transfer.pk %}" alt="Receipt (open)" class="max-h-96 rounded-xl border"></a>
             {% else %}<p class="text-sm text-gray-500">No receipt uploaded yet.</p>{% endif %}
         </div>
     </div>

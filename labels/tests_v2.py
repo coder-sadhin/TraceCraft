@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import numpy as np
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from PIL import Image
 
@@ -196,3 +197,59 @@ class ClientIpTests(SimpleTestCase):
         self.assertEqual(client_ip(req), '10.0.0.9')
         with override_settings(TRUST_X_FORWARDED_FOR=True):
             self.assertEqual(client_ip(req), '1.2.3.4')
+
+
+class PrivateMediaTests(TestCase):
+    """Encoded labels, personal photo copies and receipts are only served to the right people."""
+
+    def setUp(self):
+        ChainConfig.objects.create(pk=1, mode='local')
+        self.admin = User.objects.create_superuser(email='admin@example.com', password='x', username='admin')
+        mk = lambda n: User.objects.create_user(  # noqa: E731
+            email=f'{n}@example.com', password='x', username=n, verified_email=True
+        )
+        self.potter, self.buyer, self.stranger = mk('potter'), mk('buyer'), mk('stranger')
+        self.product = Product.objects.create(unique_code='TC-PM-1', name='Jar', creator=self.potter,
+                                              current_owner=self.potter, current_price=Decimal('100'))  # fmt: skip
+        market.approve_product(self.product, self.admin)
+        self.label = services.issue_label(self.product, self.potter)
+
+    def status(self, user, url):
+        self.client.logout()
+        if user:
+            self.client.force_login(user)
+        return self.client.get(url).status_code
+
+    def test_encoded_label_image(self):
+        url = f'/labels/{self.label.pk}/image.png'
+        self.assertEqual(self.status(None, url), 302)  # login first
+        self.assertEqual(self.status(self.stranger, url), 404)
+        self.assertEqual(self.status(self.potter, url), 200)
+        self.assertEqual(self.status(self.admin, url), 200)
+        self.label.refresh_from_db()
+        self.assertNotEqual(self.label.status, 'printed')  # a preview is not a print
+
+    def test_receipt(self):
+        from marketplace.models import OwnershipTransfer
+
+        t = market.start_checkout(self.product, self.buyer)
+        t.payment_receipt.save('r.png', ContentFile(services.png_bytes(np.zeros((8, 8, 3), np.uint8))))
+        url = f'/orders/receipt/{t.pk}/'
+        self.assertEqual(self.status(self.stranger, url), 404)
+        self.assertEqual(self.status(self.buyer, url), 200)
+        self.assertEqual(self.status(self.potter, url), 200)
+        self.assertEqual(self.status(self.admin, url), 200)
+        self.assertTrue(OwnershipTransfer.objects.filter(pk=t.pk).exists())
+
+    def test_personal_photo_copy(self):
+        from labels.models import ImageCertificate
+
+        cert = ImageCertificate.objects.create(code='981234567890', kind=ImageCertificate.KIND_DOWNLOAD,
+                                               product=self.product, product_code='TC-PM-1', product_name='Jar',
+                                               reference_name='x', downloaded_by=self.buyer)  # fmt: skip
+        cert.encoded_file.save('c.png', ContentFile(services.png_bytes(np.zeros((8, 8, 3), np.uint8))))
+        url = f'/certificates/{cert.code}/image/'
+        self.assertEqual(self.status(None, url), 404)
+        self.assertEqual(self.status(self.stranger, url), 404)
+        self.assertEqual(self.status(self.buyer, url), 200)
+        self.assertEqual(self.status(self.potter, url), 200)

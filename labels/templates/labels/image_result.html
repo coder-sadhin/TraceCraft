@@ -84,7 +84,7 @@
                 <figcaption class="text-xs text-center text-gray-500 mt-2">{% if check.overlay %}<span x-show="view==='edits'">Changed regions in red</span><span x-show="view==='yours'" x-cloak>Uploaded image</span>{% else %}Uploaded image{% endif %}</figcaption>
             </figure>
             <figure>
-                <div class="aspect-square rounded-2xl overflow-hidden bg-gray-100">{% if official.encoded_file %}<img src="{{ official.encoded_file.url }}" class="w-full h-full object-contain" alt="Official photo">{% endif %}</div>
+                <div class="aspect-square rounded-2xl overflow-hidden bg-gray-100">{% if official.encoded_file %}<img src="{% url 'labels:certificate_image' official.code %}" class="w-full h-full object-contain" alt="Official photo">{% endif %}</div>
                 <figcaption class="text-xs text-center text-gray-500 mt-2">Official TraceCraft photo</figcaption>
             </figure>
         </div>

@@ -229,3 +229,6 @@ logs/*
 chain_data/
 # uploaded media
 media/
+
+# shared file cache (production)
+cache_data/

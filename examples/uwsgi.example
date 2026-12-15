@@ -1,36 +1,25 @@
+# /opt/TraceCraft/uwsgi/uwsgi.ini
 [uwsgi]
-# https://docs.djangoproject.com/en/3.1/howto/deployment/wsgi/uwsgi/
+chdir           = /opt/TraceCraft
+module          = TraceCraft.wsgi:application
+home            = /opt/TraceCraft/venv
 
-# the base directory (full path)
-chdir           = /opt/django_boilerplate
-
-# Django's wsgi file
-module          = project_name.wsgi
-
-# the virtualenv (full path)
-home            = /opt/django_boilerplate/venv
-
-# process-related settings
 master          = true
-
-# maximum number of worker processes
-processes       = 8
+# Each worker loads OpenCV + the photo index (~250 MB): about 1 worker per CPU core / 1 GB RAM
+processes       = 4
 threads         = 2
-enable-threads  = True
+enable-threads  = true
+# the label decoder and photo checks need a few seconds; downloads-all ZIPs a bit more
+harakiri        = 120
+max-requests    = 2000
+lazy-apps       = true
 
-# the socket (use the full path to be safe
-socket          = /opt/django_boilerplate/uwsgi/uwsgi.sock
-
-# ... with appropriate permissions - may be needed
-chmod-socket    = 666
-
-# clear environment on exit
+# TCP on localhost: on AlmaLinux/RHEL SELinux only needs `setsebool -P httpd_can_network_connect 1`
+# (a unix socket under /opt would need extra SELinux file labels)
+socket          = 127.0.0.1:8001
 vacuum          = true
+die-on-term     = true
 
-# respawning
-harakiri        = 30
-max-requests    = 5000
-
-# increase buffer size
 buffer-size     = 65535
-listen          = 4096
+listen          = 1024
+post-buffering  = 65536

@@ -1,13 +1,19 @@
+# /etc/systemd/system/tracecraft.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tracecraft
 [Unit]
-Description=django_boilerplate-uWSGI-instance
-After=network.target postgresql-11.service
+Description=uWSGI instance to serve TraceCraft
+After=network.target postgresql.service
+Wants=postgresql.service
 
 [Service]
-User=centos
+# a dedicated, unprivileged user — never root (AlmaLinux / RHEL: group nginx; Ubuntu: www-data)
+User=tracecraft
 Group=nginx
-WorkingDirectory=/opt/django_boilerplate
-Environment="PATH=/opt/django_boilerplate/venv/bin"
-ExecStart=/opt/django_boilerplate/venv/bin/uwsgi --ini /opt/django_boilerplate/uwsgi/uwsgi.ini
+WorkingDirectory=/opt/TraceCraft
+EnvironmentFile=/opt/TraceCraft/.env
+Environment="PATH=/opt/TraceCraft/venv/bin"
+RuntimeDirectory=tracecraft
+ExecStart=/opt/TraceCraft/venv/bin/uwsgi --ini /opt/TraceCraft/uwsgi/uwsgi.ini
 Restart=always
 KillSignal=SIGQUIT
 Type=notify

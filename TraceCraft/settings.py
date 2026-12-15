@@ -1,4 +1,5 @@
 import os
+import sys
 
 from .local_settings import (
     SECRET_KEY,
@@ -333,3 +334,22 @@ if os.getenv('HTTPS', '0') == '1':
 # without a proxy, clients could fake it to bypass rate limits.
 TRUST_X_FORWARDED_FOR = os.getenv('TRUST_X_FORWARDED_FOR', '0') == '1'
 CSRF_TRUSTED_ORIGINS = [o for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o]
+
+# Cache -------------------------------------------------------------------------
+# Rate limits and API replay protection live in the cache, so every server process
+# must share it. Local development / tests: in-memory. Production: Redis if REDIS_URL
+# is set (pip install redis), otherwise a file cache shared by all workers on the host.
+if os.getenv('REDIS_URL'):
+    CACHES = {
+        'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': os.getenv('REDIS_URL')}
+    }
+elif not DEBUG and sys.argv[1:2] != ['test']:  # tests keep the in-memory cache
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+            'LOCATION': os.getenv('CACHE_DIR', os.path.join(BASE_DIR, 'cache_data')),
+        }
+    }
+# security.W019: SAMEORIGIN is intentional (Jazzmin admin popups use frames).
+# security.W021: HSTS preload is an irreversible opt-in; enable it yourself if you want it.
+SILENCED_SYSTEM_CHECKS = ['security.W019', 'security.W021']

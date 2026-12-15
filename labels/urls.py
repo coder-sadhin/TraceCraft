@@ -1,6 +1,6 @@
 from django.urls import path
 
-from labels import admin_views, api_views, image_views, views
+from labels import admin_views, api_views, image_views, private_media, views
 
 app_name = 'labels'
 
@@ -24,6 +24,9 @@ urlpatterns = [
     path('labels/issue/<str:product_code>/', views.issue, name='issue'),
     path('labels/<int:pk>/', views.detail, name='detail'),
     path('labels/<int:pk>/png/', views.download_png, name='download_png'),
+    path('labels/<int:pk>/image.png', private_media.label_image, name='label_image'),
+    path('certificates/<str:code>/image/', private_media.certificate_image, name='certificate_image'),
+    path('orders/receipt/<int:transfer_id>/', private_media.receipt, name='receipt'),
     path('labels/<int:pk>/sheet.pdf', views.download_sheet, name='download_sheet'),
     path('labels/<int:pk>/print-test.pdf', views.print_test, name='print_test'),
     path('labels/<int:pk>/revoke/', views.revoke, name='revoke'),

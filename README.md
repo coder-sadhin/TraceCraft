@@ -14,7 +14,7 @@
 [![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-![Tests](https://img.shields.io/badge/tests-100%20passing-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-103%20passing-2ea44f?style=flat-square)
 ![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
 ![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
 ![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
@@ -35,6 +35,7 @@
 [**Blockchain**](#-blockchain) ·
 [**Evaluation**](#-evaluation-results) ·
 [**API**](#-rest-api) ·
+[**Deploy**](#-deployment-almalinux-9--nginx--uwsgi--postgresql--https) ·
 [**Docs**](docs/anti-counterfeit-label.md)
 
 </div>
@@ -708,7 +709,99 @@ print(requests.post("http://127.0.0.1:8000/api/v1/receipts/verify/", data={"rece
 | `python manage.py certify_images` | Certify photos uploaded before the feature |
 | `python manage.py label_print <item> [--test] [--copies N] [--lot L] [--printer Q]` | Print a label sheet or the printer test page through CUPS |
 | `python manage.py prune_scans --days 365 [--dry-run]` | Delete old scan photos (privacy) |
-| `python manage.py test` | 100 automated tests |
+| `python manage.py test` | 103 automated tests |
+
+---
+
+## 🚀 Deployment (AlmaLinux 9 · nginx · uWSGI · PostgreSQL · HTTPS)
+
+Everything needed is in [`examples/`](examples/):
+
+| File | Goes to | Purpose |
+| --- | --- | --- |
+| `env.example` | `/opt/TraceCraft/.env` (chmod 600) | All secrets and server settings as environment variables |
+| `local_settings.example` | `TraceCraft/local_settings.py` | Reads the environment; SQLite by default, PostgreSQL via `DB_*` |
+| `uwsgi.example` | `/opt/TraceCraft/uwsgi/uwsgi.ini` | 4 workers × 2 threads on `127.0.0.1:8001`, 120 s timeout for photo decoding |
+| `service.example` | `/etc/systemd/system/tracecraft.service` | Runs uWSGI as the unprivileged `tracecraft` user (group `nginx`) |
+| `nginx.example` | `/etc/nginx/conf.d/tracecraft.conf` | HTTPS, static files, **blocks private uploads**, SELinux notes |
+
+```bash
+# 1 · system packages (run as root or with sudo)
+dnf install -y epel-release
+dnf install -y python3.12 python3.12-devel gcc git nginx postgresql-server certbot python3-certbot-nginx \
+               policycoreutils-python-utils
+dnf module install -y nodejs:20
+useradd --system --home-dir /opt/TraceCraft --shell /sbin/nologin -g nginx tracecraft
+
+# 2 · PostgreSQL: initialise, allow password logins from localhost, create the database
+postgresql-setup --initdb
+sed -i 's/^\(host\s.*127.0.0.1\/32\s*\)ident/\1scram-sha-256/; s/^\(host\s.*::1\/128\s*\)ident/\1scram-sha-256/' /var/lib/pgsql/data/pg_hba.conf
+systemctl enable --now postgresql
+sudo -u postgres psql -c "CREATE USER tracecraft PASSWORD 'change-me';" -c "CREATE DATABASE tracecraft OWNER tracecraft;"
+
+# 3 · code + Python packages + CSS
+git clone <your-repo> /opt/TraceCraft && cd /opt/TraceCraft
+python3.12 -m venv venv
+venv/bin/pip install -r requirements.txt -r requirements-deploy.txt
+npm ci && npm run build:css
+
+# 4 · configuration
+cp examples/local_settings.example TraceCraft/local_settings.py
+cp examples/env.example .env && chmod 600 .env && vi .env      # SECRET_KEY, ALLOWED_HOSTS, LABEL_SECRET, DB_PASS, email
+
+# 5 · database, static files, admin
+set -a; . ./.env; set +a
+venv/bin/python manage.py migrate
+venv/bin/python manage.py collectstatic --noinput
+venv/bin/python manage.py create_admin admin admin@your.domain 'StrongPass123'
+venv/bin/python manage.py check --deploy                     # → no issues
+mkdir -p uwsgi logs media cache_data
+chown -R tracecraft:nginx /opt/TraceCraft && chmod 750 /opt/TraceCraft && chmod 600 .env
+
+# 6 · SELinux (enforcing by default on AlmaLinux)
+setsebool -P httpd_can_network_connect 1                     # nginx → uWSGI on 127.0.0.1:8001
+semanage fcontext -a -t httpd_sys_content_t "/opt/TraceCraft/(staticfiles|media)(/.*)?"
+restorecon -Rv /opt/TraceCraft/staticfiles /opt/TraceCraft/media
+
+# 7 · services + firewall + HTTPS
+cp examples/uwsgi.example uwsgi/uwsgi.ini
+cp examples/service.example /etc/systemd/system/tracecraft.service
+cp examples/nginx.example /etc/nginx/conf.d/tracecraft.conf    # replace tracecraft.example.com
+firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd --reload
+systemctl daemon-reload && systemctl enable --now tracecraft nginx
+certbot --nginx -d your.domain -d www.your.domain
+nginx -t && systemctl reload nginx
+```
+
+<details>
+<summary><b>🩺 Troubleshooting on AlmaLinux</b></summary>
+
+| Symptom | Fix |
+| --- | --- |
+| `502 Bad Gateway` | `systemctl status tracecraft` / `journalctl -u tracecraft -n 50`; is uWSGI listening on `127.0.0.1:8001`? (`ss -ltnp \| grep 8001`) |
+| `502` and `Permission denied` in `/var/log/nginx/tracecraft_error.log` | SELinux: `setsebool -P httpd_can_network_connect 1` |
+| CSS/images `403` | SELinux labels: re-run the `semanage fcontext` + `restorecon` lines; `chmod 750 /opt/TraceCraft` |
+| `Ident authentication failed` | `pg_hba.conf` still uses `ident` for 127.0.0.1 → change to `scram-sha-256`, `systemctl restart postgresql` |
+| Uploaded photos not shown | new files in `media/` need the label too: `restorecon -R /opt/TraceCraft/media` (the fcontext rule makes it automatic for new files) |
+| `DisallowedHost` | add the domain to `ALLOWED_HOSTS` in `.env`, `systemctl restart tracecraft` |
+| `CSRF verification failed` on login | set `CSRF_TRUSTED_ORIGINS=https://your.domain` |
+| Find SELinux denials | `ausearch -m avc -ts recent` |
+
+</details>
+
+**What the production setup protects**
+
+| | |
+| --- | --- |
+| 🔐 Secrets | Only in `.env` (not in git). `SECRET_KEY` is generated automatically if missing in development. |
+| 🔒 HTTPS | `HTTPS=1` → redirect, secure cookies, HSTS. `check --deploy` passes. |
+| 🗂️ Private uploads | nginx returns 404 for `labels/encoded`, `labels/designs`, `certified`, `receipts`, `digital`; Django serves them through permission-checked views (owner / buyer / seller / downloader / admin). |
+| 🚦 Rate limits | Shared cache (file cache, or Redis with `REDIS_URL`) so limits and API replay protection work across all workers. Client IP comes from nginx, not from spoofable headers. |
+| 🧾 Privacy | `python manage.py prune_scans --days 365` (e.g. a monthly cron job) deletes old scan photos. |
+
+> ⚠️ **Before printing the first real label**, set `LABEL_SECRET` in `.env` and back it up. Changing it later makes every printed label and certified photo unreadable.
+
+**Updating:** `cd /opt/TraceCraft && git pull && venv/bin/pip install -r requirements.txt -r requirements-deploy.txt && npm run build:css && set -a && . ./.env && set +a && venv/bin/python manage.py migrate && venv/bin/python manage.py collectstatic --noinput && restorecon -R staticfiles && chown -R tracecraft:nginx . && systemctl restart tracecraft`
 
 ---
 
@@ -766,7 +859,7 @@ styled **404 / 403 / 500** pages (shown when `DEBUG=False`).
 
 ## 🧪 Quality
 
-- ✅ **100 automated tests** (incl. 6 end-to-end journeys, page/auth/error-page checks, signed payload v2, partner API, receipts, rate limits and print PDFs): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ **103 automated tests** (incl. 6 end-to-end journeys, page/auth/error-page checks, signed payload v2, partner API, receipts, rate limits, print PDFs and private-file permissions): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
 - ✅ **Responsive audit**: a headless-browser script opens all 175 pages as visitor, buyer, seller and admin at **390 px** (phone) and **768 px** (tablet) and checks HTTP status, horizontal overflow and JavaScript errors — all clean
 - ✅ Accessibility basics: skip-to-content link, visible keyboard focus, labelled icon buttons, `autocomplete` on sign-in forms, reduced-motion support

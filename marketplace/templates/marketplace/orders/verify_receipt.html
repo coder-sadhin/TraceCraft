@@ -10,9 +10,9 @@
             <h2 class="font-semibold mb-3">Payment receipt</h2>
             {% if transfer.payment_receipt %}
                 {% if transfer.payment_receipt.name|lower|slice:"-4:" == ".pdf" %}
-                <a href="{{ transfer.payment_receipt.url }}" target="_blank" class="btn-secondary"><i class="fas fa-file-pdf"></i> Open PDF receipt</a>
+                <a href="{% url 'labels:receipt' transfer.pk %}" target="_blank" class="btn-secondary"><i class="fas fa-file-pdf"></i> Open PDF receipt</a>
                 {% else %}
-                <a href="{{ transfer.payment_receipt.url }}" target="_blank"><img src="{{ transfer.payment_receipt.url }}" class="rounded-xl border max-h-96 mx-auto" alt="Receipt"></a>
+                <a href="{% url 'labels:receipt' transfer.pk %}" target="_blank"><img src="{% url 'labels:receipt' transfer.pk %}" class="rounded-xl border max-h-96 mx-auto" alt="Receipt"></a>
                 {% endif %}
             {% else %}<p class="text-gray-500 text-sm">No receipt.</p>{% endif %}
         </div>

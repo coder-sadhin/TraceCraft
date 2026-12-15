@@ -292,16 +292,16 @@ const showCmd = (cmd) => line(`${s('magenta', '$')} ${s('white', cmd)}`);
 if (existsSync(new URL(SETTINGS, ROOT))) {
     skip('local_settings.py already exists', 'left untouched');
 } else {
-    const name = await ask('What is your site called?', 'Django Boilerplate');
+    const name = await ask('What is your site called?', 'TraceCraft');
     os = await select('Which OS are you on?', systems, detected);
     line(s('gray', `${os.label} · ${os.shell}`));
     showCmd(os.copy);
 
     copyFileSync(new URL(EXAMPLE, ROOT), new URL(SETTINGS, ROOT));
-    if (name !== 'Django Boilerplate') {
+    if (name !== 'TraceCraft') {
         const file = new URL(SETTINGS, ROOT);
         const safe = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        writeFileSync(file, readFileSync(file, 'utf8').replace("'SITE_NAME', 'Django Boilerplate'", `'SITE_NAME', '${safe}'`));
+        writeFileSync(file, readFileSync(file, 'utf8').replace("'SITE_NAME', 'TraceCraft'", `'SITE_NAME', '${safe}'`));
     }
     ok('Created local_settings.py', `SITE_NAME = ${name}`);
     warn('Email settings are placeholders — edit local_settings.py to send mail');
