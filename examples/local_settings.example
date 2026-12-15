@@ -50,9 +50,9 @@ EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', 'your-email@gmail.com')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', 'your-app-password')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER)
 
-# Database: SQLite by default (zero setup). For PostgreSQL on a server:
-#   pip install -r requirements-deploy.txt
-#   DB_ENGINE=django.db.backends.postgresql DB_NAME=tracecraft DB_USER=tracecraft DB_PASS=...
+# Database: SQLite by default (zero setup). For PostgreSQL on a server, put the existing
+# user/password in .env (DB_ENGINE=django.db.backends.postgresql, DB_NAME, DB_USER, DB_PASS, DB_HOST, DB_PORT),
+# then `python manage.py create_database` and `python manage.py migrate`.
 DB_CONFIG = {
     'ENGINE': os.getenv('DB_ENGINE', 'django.db.backends.sqlite3'),
     'NAME': os.getenv('DB_NAME', os.path.join(BASE_DIR, 'db.sqlite3')),

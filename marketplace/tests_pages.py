@@ -145,3 +145,14 @@ class ScanResultRegressionTests(TestCase):
         scan = ScanRecord.objects.create(result='unreadable', source='web', details={'photos': 1, 'elapsed_ms': 10})
         r = self.client.get(scan.get_absolute_url())
         self.assertEqual(r.status_code, 200)
+
+
+class CreateDatabaseCommandTests(TestCase):
+    def test_sqlite_needs_nothing(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command('create_database', stdout=out)
+        self.assertIn('nothing to create', out.getvalue())
