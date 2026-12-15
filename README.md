@@ -743,14 +743,14 @@ venv/bin/pip install -r requirements.txt -r requirements-deploy.txt
 
 # 3 · configuration: your existing PostgreSQL user + password go into DB_USER / DB_PASS
 cp examples/local_settings.example TraceCraft/local_settings.py
-cp examples/env.example .env && chmod 600 .env && vi .env      # SECRET_KEY, ALLOWED_HOSTS, LABEL_SECRET, DB_*, email
+cp examples/env.example .env && chmod 600 .env && nano .env      # SECRET_KEY, ALLOWED_HOSTS, LABEL_SECRET, DB_*, email
 
 # 4 · database + tables, static files, admin
 set -a; . ./.env; set +a
-venv/bin/python manage.py create_database                    # creates DB_NAME with the existing DB_USER (skips if it exists)
+#venv/bin/python manage.py create_database                    # creates DB_NAME with the existing DB_USER (skips if it exists)
 venv/bin/python manage.py migrate                            # creates all tables
 venv/bin/python manage.py collectstatic --noinput
-venv/bin/python manage.py create_admin admin admin@your.domain 'StrongPass123'
+venv/bin/python manage.py create_admin admin ali@akkas.com 'Admin@123'
 venv/bin/python manage.py check --deploy                     # → no issues
 mkdir -p logs media cache_data
 chown -R tracecraft:nginx /opt/TraceCraft && chmod 750 /opt/TraceCraft && chmod 600 .env
@@ -761,12 +761,34 @@ semanage fcontext -a -t httpd_sys_content_t "/opt/TraceCraft/(staticfiles|media)
 restorecon -Rv /opt/TraceCraft/staticfiles /opt/TraceCraft/media
 
 # 6 · services + firewall + HTTPS
-mkdir -p uwsgi && cp examples/uwsgi.example uwsgi/uwsgi.ini
-cp examples/service.example /etc/systemd/system/tracecraft.service
-cp examples/nginx.example /etc/nginx/conf.d/tracecraft.conf    # replace tracecraft.example.com
+# Production Deployment Setup
+
+📂 1. Setting up uWSGI configuration
+mkdir -p uwsgi
+cp examples/uwsgi.example uwsgi/uwsgi.ini
+cat uwsgi/uwsgi.ini
+uwsgi --ini uwsgi/uwsgi.ini
+
+🛠️ 2. Setting up systemd service
+sudo cp /opt/TraceCraft/examples/service.example /etc/systemd/system/TraceCraft.service
+sudo systemctl daemon-reload
+sudo systemctl start TraceCraft.service
+sudo systemctl enable TraceCraft.service
+sudo systemctl status TraceCraft.service
+
+🌐 3. Configuring Nginx
+cd /etc/nginx/conf.d/
+sudo cp /opt/TraceCraft/examples/nginx.example tracecraft.userguard.net.conf
+sudo nginx -t
+sudo systemctl restart nginx
+
+🔁 4. Restarting service
+cd /opt/TraceCraft/
+sudo systemctl restart TraceCraft.service
+   # replace tracecraft.example.com
 firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd --reload
 systemctl daemon-reload && systemctl enable --now tracecraft nginx
-certbot --nginx -d your.domain -d www.your.domain
+certbot --nginx -d tracecraft.userguard.net -d www.tracecraft.userguard.net
 nginx -t && systemctl reload nginx
 ```
 
@@ -791,7 +813,7 @@ CommandError: User "appuser" may not create databases. Ask the DBA once: CREATE 
 | Pages without styling | `static/css/tailwind.css` missing from git → `npm run build:css` locally, commit, `git pull`, `collectstatic` |
 | Uploaded photos not shown | new files in `media/` need the label too: `restorecon -R /opt/TraceCraft/media` (the fcontext rule makes it automatic for new files) |
 | `DisallowedHost` | add the domain to `ALLOWED_HOSTS` in `.env`, `systemctl restart tracecraft` |
-| `CSRF verification failed` on login | set `CSRF_TRUSTED_ORIGINS=https://your.domain` |
+| `CSRF verification failed` on login | set `CSRF_TRUSTED_ORIGINS=https://tracecraft.userguard.net` |
 | Find SELinux denials | `ausearch -m avc -ts recent` |
 
 </details>
