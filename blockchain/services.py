@@ -10,7 +10,7 @@ because a node is down. Failed or pending work is retried with `sync_product`
 import logging
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -111,9 +111,12 @@ def ensure_wallet(user):
     if wallet:
         return wallet
     data = generate_wallet()
-    return Wallet.objects.create(
-        user=user, address=data['address'], private_key_encrypted=encrypt_private_key(data['private_key'])
-    )
+    try:
+        return Wallet.objects.create(
+            user=user, address=data['address'], private_key_encrypted=encrypt_private_key(data['private_key'])
+        )
+    except IntegrityError:
+        return Wallet.objects.get(user=user)
 
 
 def setup_all_wallets():
@@ -151,29 +154,40 @@ def mint_product(product, config=None):
     config = config or get_config()
     if not config.enabled:
         return None
-    token, _ = ChainToken.objects.get_or_create(product=product, network=config.mode)
-    if token.is_minted:
-        return token
+    try:
+        token, _ = ChainToken.objects.get_or_create(product=product, network=config.mode)
+    except IntegrityError:
+        token = ChainToken.objects.get(product=product, network=config.mode)
     creator_wallet = ensure_wallet(product.creator)
-    token.attempts += 1
-    token.metadata_uri = metadata_uri(product)
-    token.creator_address = creator_wallet.address
+    with transaction.atomic():
+        token = ChainToken.objects.select_for_update().get(pk=token.pk)
+        if token.is_minted:
+            return token
+        token.attempts += 1
+        token.metadata_uri = metadata_uri(product)
+        token.creator_address = creator_wallet.address
+        token.status = ChainToken.STATUS_PENDING
+        token.last_error = ''
+        token.save()
     try:
         result = get_backend(config).mint(product.unique_code, token.metadata_uri, creator_wallet.address)
-        token.token_id = result['token_id']
-        token.transaction_hash = result['transaction_hash']
-        token.block_number = result['block_number']
-        token.contract_address = config.contract_address if config.mode == NETWORK_ETHEREUM else ''
-        token.current_owner_address = creator_wallet.address
-        token.status = ChainToken.STATUS_MINTED
-        token.minted_at = timezone.now()
-        token.last_error = ''
-        logger.info('Minted %s as token %s on %s', product.unique_code, token.token_id, config.mode)
     except Exception as exc:
-        token.status = ChainToken.STATUS_FAILED
-        token.last_error = str(exc)[:1000]
+        ChainToken.objects.filter(pk=token.pk).exclude(status=ChainToken.STATUS_MINTED).update(
+            status=ChainToken.STATUS_FAILED, last_error=str(exc)[:1000]
+        )
+        token.refresh_from_db()
         logger.warning('Mint failed for %s: %s', product.unique_code, exc)
+        return token
+    token.token_id = result['token_id']
+    token.transaction_hash = result.get('transaction_hash', '')
+    token.block_number = result.get('block_number')
+    token.contract_address = config.contract_address if config.mode == NETWORK_ETHEREUM else ''
+    token.current_owner_address = creator_wallet.address
+    token.status = ChainToken.STATUS_MINTED
+    token.minted_at = timezone.now()
+    token.last_error = ''
     token.save()
+    logger.info('Minted %s as token %s on %s', product.unique_code, token.token_id, config.mode)
     return token
 
 
@@ -183,28 +197,45 @@ def _record_transfer(token, ownership_transfer, backend):
         return record
     from_wallet = ensure_wallet(ownership_transfer.from_user)
     to_wallet = ensure_wallet(ownership_transfer.to_user)
-    if record is None:
-        record = ChainTransfer(token=token, ownership_transfer=ownership_transfer)
-    record.from_address = from_wallet.address
-    record.to_address = to_wallet.address
-    record.price = ownership_transfer.sale_price
-    record.attempts += 1
+    try:
+        with transaction.atomic():
+            record = ChainTransfer.objects.select_for_update().filter(
+                token=token, ownership_transfer=ownership_transfer
+            ).first()
+            if record is None:
+                record = ChainTransfer(token=token, ownership_transfer=ownership_transfer)
+            if record.status == ChainTransfer.STATUS_CONFIRMED:
+                return record
+            record.from_address = from_wallet.address
+            record.to_address = to_wallet.address
+            record.price = ownership_transfer.sale_price
+            record.attempts += 1
+            record.status = ChainTransfer.STATUS_PENDING
+            record.last_error = ''
+            record.save()
+    except IntegrityError:
+        return _record_transfer(token, ownership_transfer, backend)
     try:
         result = backend.transfer(
-            token.token_id, from_wallet.address, to_wallet.address, ownership_transfer.sale_price
+            token.token_id,
+            from_wallet.address,
+            to_wallet.address,
+            ownership_transfer.sale_price,
+            operation_id=ownership_transfer.pk,
         )
-        record.transaction_hash = result['transaction_hash']
-        record.block_number = result['block_number']
-        record.gas_used = result.get('gas_used')
-        record.status = ChainTransfer.STATUS_CONFIRMED
-        record.confirmed_at = timezone.now()
-        record.last_error = ''
-        token.current_owner_address = to_wallet.address
-        token.save(update_fields=['current_owner_address', 'updated_at'])
     except Exception as exc:
-        record.status = ChainTransfer.STATUS_FAILED
-        record.last_error = str(exc)[:1000]
+        ChainTransfer.objects.filter(pk=record.pk).exclude(status=ChainTransfer.STATUS_CONFIRMED).update(
+            status=ChainTransfer.STATUS_FAILED, last_error=str(exc)[:1000]
+        )
+        record.refresh_from_db()
         logger.warning('Chain transfer failed for transfer #%s: %s', ownership_transfer.pk, exc)
+        return record
+    record.transaction_hash = result.get('transaction_hash', '')
+    record.block_number = result.get('block_number')
+    record.gas_used = result.get('gas_used')
+    record.status = ChainTransfer.STATUS_CONFIRMED
+    record.confirmed_at = timezone.now()
+    record.last_error = ''
     record.save()
     return record
 
@@ -226,6 +257,10 @@ def sync_product(product):
         records.append(record)
         if record.status != ChainTransfer.STATUS_CONFIRMED:
             break  # keep order: later transfers depend on this one
+    owner = backend.owner_of(token.token_id)
+    if owner and token.current_owner_address.lower() != owner.lower():
+        token.current_owner_address = owner
+        token.save(update_fields=['current_owner_address', 'updated_at'])
     return token, records
 
 

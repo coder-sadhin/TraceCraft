@@ -97,8 +97,11 @@ def designs(request):
 @admin_required
 def design_detail(request, pk):
     design = get_object_or_404(LabelDesign.objects.annotate(label_total=Count('labels')), pk=pk)
+    score = services.design_score(design)
+    min_score = services.min_design_score()
     return render(request, 'labels/design_detail.html', {
-        'design': design, 'label_mm': LABEL_MM, 'min_score': services.min_design_score(),
+        'design': design, 'label_mm': LABEL_MM, 'min_score': min_score,
+        'gate_blocked': score is not None and score < min_score,
     })  # fmt: skip
 
 

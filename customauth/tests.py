@@ -1,8 +1,11 @@
 from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
+from datetime import timedelta
 
-from customauth.models import User
+from customauth.models import LoginThrottle, User
+from customauth.security import MAX_LOGIN_FAILURES
 
 PASSWORD = 'S0me-Strong-Passw0rd!'
 
@@ -16,7 +19,9 @@ class LoginTests(TestCase):
         self.assertNotIn('/auth/reset-password/', mail.outbox[0].body)
 
     def test_unverified_active_user_can_confirm_email(self):
-        user = User.objects.create_user(email='a@example.com', password=PASSWORD, email_token='tok')
+        user = User.objects.create_user(
+            email='a@example.com', password=PASSWORD, email_token='tok', email_token_created_at=timezone.now()
+        )
         self.client.get(reverse('customauth:confirm_email', args=['tok']))
         user.refresh_from_db()
         self.assertTrue(user.verified_email)
@@ -102,3 +107,67 @@ class PackageExportsTests(TestCase):
         exec('from customauth.models import *', {})
         exec('from customauth.views import *', {})
         exec('from dashboard.views import *', {})
+
+
+class AccountSecurityTests(TestCase):
+    def pending_user(self, **state):
+        values = {
+            'is_active': False,
+            'email_token': 'confirmation-token',
+            'email_token_created_at': timezone.now(),
+        }
+        values.update(state)
+        return User.objects.create_user(
+            email='pending@example.com', password=PASSWORD, username='pending', **values
+        )
+
+    def test_suspension_ends_an_existing_authenticated_session(self):
+        user = User.objects.create_user(email='a@example.com', password=PASSWORD, verified_email=True)
+        self.client.force_login(user)
+        user.suspended_until = timezone.now() + timedelta(days=7)
+        user.save(update_fields=['suspended_until'])
+        response = self.client.get('/dashboard/')
+        self.assertRedirects(response, reverse('customauth:login'), fetch_redirect_response=False)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_confirmation_does_not_activate_admin_disabled_account(self):
+        user = self.pending_user(disabled_by_admin=True)
+        self.client.get(reverse('customauth:confirm_email', args=[user.email_token]))
+        user.refresh_from_db()
+        self.assertFalse(user.is_active or user.verified_email)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_confirmation_does_not_activate_suspended_account(self):
+        user = self.pending_user(suspended_until=timezone.now() + timedelta(days=7))
+        self.client.get(reverse('customauth:confirm_email', args=[user.email_token]))
+        user.refresh_from_db()
+        self.assertFalse(user.is_active or user.verified_email)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_expired_confirmation_token_is_rejected_and_cleared(self):
+        user = self.pending_user(email_token_created_at=timezone.now() - timedelta(hours=25))
+        self.client.get(reverse('customauth:confirm_email', args=[user.email_token]))
+        user.refresh_from_db()
+        self.assertFalse(user.is_active or user.verified_email)
+        self.assertIsNone(user.email_token)
+        self.assertIsNone(user.email_token_created_at)
+
+    def test_admin_verification_preserves_administrative_disable(self):
+        admin = User.objects.create_superuser(email='admin@example.com', password=PASSWORD, username='admin')
+        user = self.pending_user(disabled_by_admin=True)
+        self.client.force_login(admin)
+        self.client.post(f'/admin/users/{user.pk}/verify/')
+        user.refresh_from_db()
+        self.assertTrue(user.verified_email)
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.disabled_by_admin)
+
+    def test_repeated_failures_lock_the_login_and_block_valid_password(self):
+        User.objects.create_user(email='a@example.com', password=PASSWORD, verified_email=True)
+        url = reverse('customauth:login')
+        for _ in range(MAX_LOGIN_FAILURES):
+            self.client.post(url, {'email': 'a@example.com', 'password': 'wrong-password'})
+        self.assertEqual(LoginThrottle.objects.get().failures, MAX_LOGIN_FAILURES)
+        self.client.post(url, {'email': 'a@example.com', 'password': PASSWORD})
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertIsNotNone(LoginThrottle.objects.get().locked_until)

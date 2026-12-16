@@ -15,5 +15,6 @@ urlpatterns = [
     path('profile/', views.ProfileView.as_view(), name='profile'),
     path('change-password/', views.change_password, name='change_password'),
     path('delete-account/', views.delete_account, name='delete_account'),
+    path('payment-qr/<int:user_id>/', views.payment_qr, name='payment_qr'),
     path('<int:pk>/profile/', views.UserProfileView.as_view(), name='user_profile'),
 ]

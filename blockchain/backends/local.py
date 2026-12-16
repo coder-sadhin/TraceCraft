@@ -7,8 +7,10 @@ external services, which makes it the default for development and demos.
 
 import hashlib
 import json
+import time
+from decimal import Decimal
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
 
 from blockchain.models import LedgerBlock
@@ -51,15 +53,25 @@ class LocalLedgerBackend:
             tx_hash=compute_tx_hash(index, action, payload, ts),
         )
 
-    def _append(self, action, payload):
-        for _ in range(5):
+    def _append(self, action, payload=None, prepare=None):
+        for attempt in range(20):
             try:
                 with transaction.atomic():
                     self._ensure_genesis()
-                    last = LedgerBlock.objects.order_by('-index').first()
+                    last = LedgerBlock.objects.select_for_update().order_by('-index').first()
+                    if prepare is not None:
+                        prepared = prepare()
+                        if isinstance(prepared, LedgerBlock):
+                            return prepared
+                        payload = prepared
                     return self._write(last.index + 1, action, payload, last.block_hash)
-            except IntegrityError:  # concurrent append took the same index; retry
-                continue
+            except IntegrityError:  # a concurrent append took the same index or hash
+                if attempt == 19:
+                    break
+            except OperationalError as exc:
+                if not any(word in str(exc).lower() for word in ('locked', 'busy')) or attempt == 19:
+                    raise
+            time.sleep(min(0.01 * (attempt + 1), 0.1))
         raise RuntimeError('Could not append block to ledger (too much contention).')
 
     @staticmethod
@@ -87,19 +99,22 @@ class LocalLedgerBackend:
         }
 
     def mint(self, product_code, metadata_uri, creator_address):
-        if LedgerBlock.objects.filter(action=LedgerBlock.ACTION_MINT, payload__product_code=product_code).exists():
-            raise RuntimeError(f'{product_code} is already minted on the ledger.')
-        token_id = LedgerBlock.objects.filter(action=LedgerBlock.ACTION_MINT).count() + 1
-        block = self._append(
-            LedgerBlock.ACTION_MINT,
-            {
+        def prepare():
+            existing = LedgerBlock.objects.filter(
+                action=LedgerBlock.ACTION_MINT, payload__product_code=product_code
+            ).first()
+            if existing:
+                return existing
+            token_id = LedgerBlock.objects.filter(action=LedgerBlock.ACTION_MINT).count() + 1
+            return {
                 'token_id': token_id,
                 'product_code': product_code,
                 'metadata_uri': metadata_uri,
                 'creator': creator_address,
-            },
-        )
-        return self._result(block, token_id=token_id)
+            }
+
+        block = self._append(LedgerBlock.ACTION_MINT, prepare=prepare)
+        return self._result(block, token_id=block.payload['token_id'])
 
     def owner_of(self, token_id):
         last = (
@@ -112,23 +127,41 @@ class LocalLedgerBackend:
         mint = LedgerBlock.objects.filter(action=LedgerBlock.ACTION_MINT, payload__token_id=token_id).first()
         return mint.payload['creator'] if mint else None
 
-    def transfer(self, token_id, from_address, to_address, price):
-        owner = self.owner_of(token_id)
-        if owner is None:
-            raise RuntimeError(f'Token {token_id} does not exist on the ledger.')
-        if owner.lower() != from_address.lower():
-            raise RuntimeError(f'Ledger owner of token {token_id} is {owner}, not {from_address}.')
-        if owner.lower() == to_address.lower():
-            raise RuntimeError('Self transfer is not allowed.')
-        block = self._append(
-            LedgerBlock.ACTION_TRANSFER,
-            {
-                'token_id': token_id,
+    def transfer(self, token_id, from_address, to_address, price, operation_id=None):
+        def prepare():
+            if operation_id is not None:
+                existing = LedgerBlock.objects.filter(
+                    action=LedgerBlock.ACTION_TRANSFER, payload__operation_id=str(operation_id)
+                ).first()
+                if existing:
+                    saved = existing.payload
+                    same_operation = (
+                        int(saved['token_id']) == int(token_id)
+                        and saved['from'].lower() == from_address.lower()
+                        and saved['to'].lower() == to_address.lower()
+                        and Decimal(str(saved['price'])) == Decimal(str(price))
+                    )
+                    if not same_operation:
+                        raise RuntimeError(f'Ledger operation {operation_id} has different transfer details.')
+                    return existing
+            owner = self.owner_of(token_id)
+            if owner is None:
+                raise RuntimeError(f'Token {token_id} does not exist on the ledger.')
+            if owner.lower() != from_address.lower():
+                raise RuntimeError(f'Ledger owner of token {token_id} is {owner}, not {from_address}.')
+            if owner.lower() == to_address.lower():
+                raise RuntimeError('Self transfer is not allowed.')
+            payload = {
+                'token_id': int(token_id),
                 'from': from_address,
                 'to': to_address,
                 'price': str(price),
-            },
-        )
+            }
+            if operation_id is not None:
+                payload['operation_id'] = str(operation_id)
+            return payload
+
+        block = self._append(LedgerBlock.ACTION_TRANSFER, prepare=prepare)
         return self._result(block)
 
     def anchor(self, kind, data_hash, meta=None):

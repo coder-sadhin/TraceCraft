@@ -25,6 +25,7 @@ from marketplace.models import (
 )
 from marketplace.qr import generate_product_qr
 from marketplace.uploads import collect_images
+from marketplace.visibility import product_visible
 
 logger = logging.getLogger(__name__)
 
@@ -160,11 +161,7 @@ def product_detail(request, product_code):
         ),
         unique_code=product_code,
     )
-    visible = product.is_approved or (
-        request.user.is_authenticated
-        and (request.user.is_admin or request.user.pk in (product.creator_id, product.current_owner_id))
-    )
-    if not visible:
+    if not product_visible(request.user, product):
         messages.error(request, 'This product is not available.')
         return redirect('products:browse')
     log_activity('view', request, product=product)
@@ -228,6 +225,10 @@ def resell_product(request, product_code):
     if not ok:
         messages.error(request, 'You can only resell items you own.')
         return redirect(product)
+    has_completed_sale = product.transfers.filter(status=OwnershipTransfer.STATUS_COMPLETED).exists()
+    if not product.is_approved or not has_completed_sale:
+        messages.error(request, 'Only an approved item with a completed sale can be listed for resale.')
+        return redirect(product)
     if product.status == Product.STATUS_PENDING_SALE:
         messages.error(request, 'A sale is already pending for this item.')
         return redirect(product)
@@ -243,8 +244,7 @@ def resell_product(request, product_code):
         product.current_price = form.cleaned_data['current_price']
         product.condition = form.cleaned_data['condition']
         product.condition_description = form.cleaned_data['condition_description']
-        # Already verified at first listing, so resales go live immediately.
-        product.is_approved = True
+        # A resale continues an already approved provenance record; it is not a new approval.
         product.is_listed = True
         product.status = Product.STATUS_ACTIVE
         product.listed_at = timezone.now()

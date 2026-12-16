@@ -184,13 +184,20 @@ def check_image(uploaded_file, request=None, source='web'):
     cert = ImageCertificate.objects.filter(code=result.code).select_related('product').first() if result.code else None
     # the code names the exact photo: if it differs from the look-alike we matched, re-check against it
     if cert and matched_cert and cert.reference_name != matched_cert.reference_name:
+        validated = False
         try:
             again = imagemark.verify_against(rgb, _reference_for(cert), key)
-            if again.status == 'matched':
+            if again.status == 'matched' and again.code == cert.code:
                 result = again
-                result.code = cert.code if again.code in (None, cert.code) else again.code
+                validated = True
         except Exception as exc:
             logger.warning('Re-check against %s failed: %s', cert.reference_name, exc)
+        if not validated:
+            # A visual match to another photo is not proof of this certificate.
+            # Keep the visual match, but discard the unverified code and certificate.
+            result.code = None
+            result.details['certificate_recheck'] = 'failed'
+            cert = None
     check = ImageCheck(
         source=source,
         ip_address=client_ip(request) if request else None,

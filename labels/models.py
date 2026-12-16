@@ -384,3 +384,22 @@ class ApiClient(models.Model):
             secret=secrets.token_hex(32),
             rate_limit_per_minute=rate_limit,
         )
+
+
+class ApiNonce(models.Model):
+    """Database replay guard used when Redis is not configured."""
+
+    key_id = models.CharField(max_length=80)
+    nonce = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['key_id', 'nonce'], name='uq_api_client_nonce')]
+
+
+class RateBucket(models.Model):
+    """One atomic fixed-window counter, shared by every web worker."""
+
+    key = models.CharField(max_length=64, unique=True)
+    count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)

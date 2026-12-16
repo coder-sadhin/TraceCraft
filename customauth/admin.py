@@ -46,8 +46,8 @@ class UserAdmin(UserAdmin):
         (None, {'fields': ('email', 'username', 'password')}),
         ('Marketplace', {'fields': ('role', 'suspended_until', 'suspension_reason')}),
         ('Permissions', {'fields': ('groups', 'user_permissions')}),
-        ('Roles', {'fields': ('is_staff', 'is_superuser', 'is_active')}),
-        ('Additional', {'fields': ('verified_email', 'email_token', 'accepted_terms', 'read_terms')}),
+        ('Roles', {'fields': ('is_staff', 'is_superuser', 'is_active', 'disabled_by_admin')}),
+        ('Additional', {'fields': ('verified_email', 'email_token', 'email_token_created_at', 'accepted_terms', 'read_terms')}),
         ('Dates', {'fields': ('last_login', 'last_updated', 'date_joined')}),
     )
     add_fieldsets = ((None, {'classes': ('wide',), 'fields': ('email', 'password1', 'password2')}),)

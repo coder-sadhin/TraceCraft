@@ -20,7 +20,7 @@ from labels.models import ApiClient, LabelDesign, ScanRecord
 from labels.tests import KEY, LOGO, jpeg_upload
 from labels.watermark import codec, decode, embed, simulate
 from marketplace import services as market
-from marketplace.models import Product
+from marketplace.models import Product, ProductImage
 
 
 class PayloadV2Tests(SimpleTestCase):
@@ -34,6 +34,19 @@ class PayloadV2Tests(SimpleTestCase):
         self.assertEqual((r.code, r.version), ('482915736201', 2))
         self.assertEqual(r.product_hash, codec.hash_product('TC-A-1'))
         self.assertEqual(r.issue_date, date(2026, 12, 15))
+
+    def test_erasure_search_continues_after_rs_candidate_with_bad_hmac(self):
+        # Reproduction: six damaged bytes; the first RS-valid candidate at k=2 has
+        # a bad HMAC, while the candidate at k=4 is the authentic payload.
+        bits = codec.encode_payload('482915736201', KEY, product_code='TC-A-1', issue_day=date(2026, 12, 15))
+        soft = (bits.astype(float) * 2 - 1) * 3
+        for byte in [0, 2, 4, 10, 13, 17]:
+            soft[byte * 8 : (byte + 1) * 8] *= -1
+            soft[byte * 8 : (byte + 1) * 8] = np.where(soft[byte * 8 : (byte + 1) * 8] > 0, 0.1, -0.1)
+        result = codec.decode_payload(soft, KEY)
+        self.assertTrue(result.ok, result.reason)
+        self.assertEqual(result.code, '482915736201')
+        self.assertEqual(result.erasures, 4)
 
     def test_v2_rejects_other_key(self):
         bits = codec.encode_payload('482915736201', KEY, product_code='TC-A-1')
@@ -253,3 +266,67 @@ class PrivateMediaTests(TestCase):
         self.assertEqual(self.status(self.stranger, url), 404)
         self.assertEqual(self.status(self.buyer, url), 200)
         self.assertEqual(self.status(self.potter, url), 200)
+
+
+class MediaVisibilityTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(email='admin@example.com', password='x', username='admin')
+        mk = lambda n: User.objects.create_user(  # noqa: E731
+            email=f'{n}@example.com', password='x', username=n, verified_email=True
+        )
+        self.potter, self.buyer, self.stranger = mk('potter'), mk('buyer'), mk('stranger')
+        self.product = Product.objects.create(unique_code='TC-MEDIA-1', name='Vase', creator=self.potter,
+                                              current_owner=self.potter, current_price=Decimal('100'))  # fmt: skip
+        self.image = ProductImage.objects.create(product=self.product)
+        self.image.image.save('original.png', ContentFile(services.png_bytes(np.zeros((8, 8, 3), np.uint8))))
+
+    def test_trace_uses_the_same_visibility_policy_as_product_detail(self):
+        url = self.product.get_trace_url()
+        self.assertRedirects(self.client.get(url), '/products/browse/', fetch_redirect_response=False)
+        self.client.force_login(self.potter)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        Product.objects.filter(pk=self.product.pk).update(is_approved=True)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_original_photo_requires_a_privileged_product_role(self):
+        url = f'/products/{self.product.unique_code}/photos/{self.image.pk}/original/'
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.potter)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.logout()
+        self.assertEqual(self.client.get(f'/media/{self.image.image.name}').status_code, 404)
+
+    def test_display_fallback_is_visible_only_when_the_product_is_visible(self):
+        url = f'/products/{self.product.unique_code}/photos/{self.image.pk}/image/'
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.potter)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        Product.objects.filter(pk=self.product.pk).update(is_approved=True)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_payment_qr_is_private_and_available_to_order_participants(self):
+        self.admin.profile.payment_qr.save(
+            'pay.png', ContentFile(services.png_bytes(np.zeros((8, 8, 3), np.uint8)))
+        )
+        url = f'/auth/payment-qr/{self.admin.pk}/'
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        from marketplace.models import OwnershipTransfer
+
+        OwnershipTransfer.objects.create(
+            product=self.product, from_user=self.potter, to_user=self.buyer, sale_price=Decimal('100')
+        )
+        self.client.force_login(self.buyer)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(f'/media/{self.admin.profile.payment_qr.name}').status_code, 404)

@@ -15,7 +15,7 @@
         <p class="text-sm text-gray-500">Shown on checkout and receipt pages. Buyers pay the platform; you pay sellers from the Seller payouts page.</p>
         <div><label class="form-label">Bank details</label><textarea name="bank_details" rows="4" class="input">{{ admin_profile.bank_details }}</textarea></div>
         <div class="flex flex-wrap items-center gap-4">
-            {% if admin_profile.payment_qr %}<img src="{{ admin_profile.payment_qr.url }}" class="w-28 h-28 border rounded-lg object-contain" alt="">{% endif %}
+            {% if admin_profile.payment_qr %}<img src="{{ admin_profile.payment_qr_url }}" class="w-28 h-28 border rounded-lg object-contain" alt="">{% endif %}
             <div class="min-w-0 flex-1"><label class="form-label">Payment QR code</label><input type="file" name="payment_qr" accept="image/*" class="text-sm w-full"></div>
         </div>
     </div>

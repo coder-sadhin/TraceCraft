@@ -1,7 +1,9 @@
+from django.contrib import messages
 from django.db.models import Count, Exists, OuterRef, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 
 from blockchain import services as chain
+from marketplace.visibility import product_visible
 from blockchain.models import ChainToken
 from customauth.models import User
 from labels.models import ScanRecord, SecurityLabel
@@ -99,6 +101,9 @@ def trace(request, product_code):
     product = get_object_or_404(
         Product.objects.select_related('creator', 'current_owner', 'category'), unique_code=product_code
     )
+    if not product_visible(request.user, product):
+        messages.error(request, 'This product is not available.')
+        return redirect('products:browse')
     history = product.get_ownership_history()
     verification = chain.verify_product(product)
     chain_by_transfer = {rec.ownership_transfer_id: rec for rec in verification['transfers']}

@@ -11,6 +11,7 @@ from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from blockchain import services as chain
@@ -43,12 +44,21 @@ def admin_required(view):
             messages.error(request, 'Admin access required.')
             return redirect('main:index')
         return view(request, *args, **kwargs)
-
     return wrapper
 
 
 def _sum(qs, field):
     return qs.aggregate(s=Sum(field))['s'] or 0
+
+
+def _back(request, fallback):
+    """Redirect to a posted "next" page only when it is on this site."""
+    target = request.POST.get('next') or ''
+    if target and url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(target)
+    return redirect(fallback)
 
 
 def _page(request, qs, per_page=20):
@@ -117,7 +127,8 @@ def toggle_user(request, user_id):
         messages.error(request, 'Cannot deactivate an admin user.')
         return redirect('panel:users')
     user.is_active = not user.is_active
-    user.save(update_fields=['is_active'])
+    user.disabled_by_admin = not user.is_active
+    user.save(update_fields=['is_active', 'disabled_by_admin'])
     status = 'activated' if user.is_active else 'deactivated'
     log_activity(
         'admin_user_toggle',
@@ -212,8 +223,9 @@ def verify_user(request, user_id):
     was_unverified = not user.verified_email
     user.verified_email = True
     user.email_token = None
-    fields = ['verified_email', 'email_token']
-    if was_unverified:  # only lift the "awaiting verification" deactivation, not an admin block
+    user.email_token_created_at = None
+    fields = ['verified_email', 'email_token', 'email_token_created_at']
+    if was_unverified and not user.disabled_by_admin:
         user.is_active = True
         fields.append('is_active')
     user.save(update_fields=fields)
@@ -261,7 +273,7 @@ def approve_product(request, product_id):
     product = get_object_or_404(Product, pk=product_id)
     if product.is_approved and product.is_listed:
         messages.info(request, f'"{product.name}" is already approved and listed.')
-        return redirect(request.POST.get('next') or 'panel:pending_products')
+        return _back(request, 'panel:pending_products')
     token = services.approve_product(product, request.user, request)
     messages.success(request, f'Product "{product.name}" approved and listed.')
     if token is not None:
@@ -269,7 +281,7 @@ def approve_product(request, product_id):
             messages.success(request, f'Minted on {token.get_network_display()} as token #{token.token_id}.')
         else:
             messages.warning(request, f'Approved, but minting failed (queued for retry): {token.last_error[:150]}')
-    return redirect(request.POST.get('next') or 'panel:pending_products')
+    return _back(request, 'panel:pending_products')
 
 
 @admin_required
@@ -293,7 +305,7 @@ def reject_product(request, product_id):
     log_activity('admin_product_reject', request, product=product, data={'reason': reason})
     notify.notify_product_rejected(product.creator, product, reason)
     messages.info(request, f'Product "{product.name}" rejected. Reason: {reason}')
-    return redirect(request.POST.get('next') or 'panel:pending_products')
+    return _back(request, 'panel:pending_products')
 
 
 @admin_required
@@ -899,7 +911,7 @@ def blockchain_sync_product(request, product_id):
         except Exception as exc:
             logger.exception('Product sync failed')
             messages.error(request, f'Sync failed for {product.unique_code}: {exc}')
-            return redirect(request.POST.get('next') or 'panel:blockchain')
+            return _back(request, 'panel:blockchain')
         if token is None:
             messages.error(request, 'Blockchain is disabled.')
         elif token.is_minted and all(r.status == ChainTransfer.STATUS_CONFIRMED for r in records):
@@ -907,7 +919,7 @@ def blockchain_sync_product(request, product_id):
         else:
             err = token.last_error or (records[-1].last_error if records else '')
             messages.error(request, f'Sync failed for {product.unique_code}: {err[:200]}')
-    return redirect(request.POST.get('next') or 'panel:blockchain')
+    return _back(request, 'panel:blockchain')
 
 
 @admin_required

@@ -1,8 +1,11 @@
 import logging
+from datetime import timedelta
+
 from django.views.generic import View
 from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.contrib.auth import login
+from django.utils import timezone
 import uuid
 from django.urls import reverse
 
@@ -12,6 +15,7 @@ from customauth.send_mail import send_confirmation_email
 from marketplace.activity import log_activity
 
 logger = logging.getLogger(__name__)
+EMAIL_CONFIRMATION_TOKEN_LIFETIME = timedelta(hours=24)
 
 
 class RegisterView(View):
@@ -34,8 +38,9 @@ class RegisterView(View):
             # Generate token and create user
             token = str(uuid.uuid4())
             user = User.objects.create_user(
-                email=email, password=password, username=username, is_active=False, email_token=token
-            )
+                email=email, password=password, username=username, is_active=False,
+                email_token=token, email_token_created_at=timezone.now(),
+            )  # fmt: skip
             user.profile.name = name
             user.profile.save()
 
@@ -63,11 +68,24 @@ def confirm_email(request, token):
             messages.info(request, "Your email has already been confirmed. You can log in.")
             return redirect('customauth:login')
 
-        # Activate the user and mark the email verified
+        if user.disabled_by_admin or user.is_suspended:
+            messages.error(request, 'This account is suspended or disabled. Please contact support.')
+            return redirect('customauth:login')
+
+        created = user.email_token_created_at
+        if created is None or timezone.now() - created > EMAIL_CONFIRMATION_TOKEN_LIFETIME:
+            user.email_token = None
+            user.email_token_created_at = None
+            user.save(update_fields=['email_token', 'email_token_created_at'])
+            messages.error(request, 'This confirmation link has expired. Sign in to request a new one.')
+            return redirect('customauth:login')
+
+        # Activate only accounts waiting for email confirmation, never an administrative block.
         user.is_active = True
         user.verified_email = True
         user.email_token = None  # Invalidate token
-        user.save()
+        user.email_token_created_at = None
+        user.save(update_fields=['is_active', 'verified_email', 'email_token', 'email_token_created_at'])
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
         messages.success(request, "Email confirmed! You are now logged in.")
         return redirect('main:index')

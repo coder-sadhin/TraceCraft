@@ -11,6 +11,7 @@ from django.utils.crypto import get_random_string
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from customauth.models import User
+from customauth.security import clear_failures, lock_remaining, record_failure
 from customauth.forms import LoginForm, ForgotPasswordForm, SetPasswordForm
 from customauth.send_mail import send_confirmation_email, send_password_reset_email
 from marketplace.activity import log_activity
@@ -35,6 +36,13 @@ class LoginView(LoginView):
         }
         return render(request, self.template_name, context)
 
+    def _resend_confirmation(self, request, user):
+        user.email_token = get_random_string(length=64)
+        user.email_token_created_at = timezone.now()
+        user.save(update_fields=['email_token', 'email_token_created_at'])
+        link = request.build_absolute_uri(reverse('customauth:confirm_email', args=[user.email_token]))
+        send_confirmation_email(link, user)
+
     def post(self, request, *args, **kwargs):
         next_page = request.POST.get('next') or request.GET.get('next', '')
         if not url_has_allowed_host_and_scheme(
@@ -43,69 +51,58 @@ class LoginView(LoginView):
             next_page = ''
         form = self.form_class(request.POST)
 
-        if form.is_valid():
-            email = form.cleaned_data['email']
-            password = form.cleaned_data['password']
-            user = authenticate(email=email, password=password)
-
-            if user is None:
-                # Django refuses inactive accounts in authenticate(). New accounts stay
-                # inactive until the email is confirmed, so explain instead of "invalid".
-                pending = User.objects.filter(email__iexact=email).first()
-                if pending and not pending.is_active and pending.check_password(password):
-                    if not pending.verified_email:
-                        pending.email_token = get_random_string(length=64)
-                        pending.save(update_fields=['email_token'])
-                        link = request.build_absolute_uri(
-                            reverse('customauth:confirm_email', args=[pending.email_token])
-                        )
-                        send_confirmation_email(link, pending)
-                        messages.warning(
-                            request, 'Please confirm your email first — we just sent you a new confirmation link.'
-                        )
-                    else:
-                        messages.error(request, 'This account has been deactivated. Please contact support.')
-                    return render(request, self.template_name, {'form': form})
-
-            if user:
-                if not user.verified_email:
-                    # Generate new token
-                    user.email_token = get_random_string(length=64)
-                    user.save()
-
-                    # Create confirmation link
-                    confirmation_link = request.build_absolute_uri(
-                        reverse('customauth:confirm_email', args=[user.email_token])
-                    )
-
-                    # Send confirmation email
-                    send_confirmation_email(confirmation_link, user)
-
-                    messages.warning(
-                        request, 'Your email is not verified. A new confirmation link has been sent to your email.'
-                    )
-                    return render(request, self.template_name, {'form': form})
-
-                if user.is_suspended:
-                    messages.error(
-                        request,
-                        f'Your account is suspended until {user.suspended_until:%Y-%m-%d %H:%M}. '
-                        f'Reason: {user.suspension_reason or "Violation of terms"}',
-                    )
-                    return render(request, self.template_name, {'form': form})
-
-                # Email is verified — login user
-                login(request, user)
-                log_activity('login', request, user=user, data={'username': user.display_name})
-                messages.success(request, f'Welcome back, {user.display_name}!')
-                return redirect(next_page or 'main:index')
-            else:
-                messages.warning(request, 'Invalid email or password')
-        else:
+        if not form.is_valid():
             logger.error(f'Invalid form data: {form.errors}')
             messages.warning(request, 'Invalid email or password. Please enter correctly.')
+            return render(request, self.template_name, {'form': form})
 
-        return render(request, self.template_name, {'form': form})
+        email = form.cleaned_data['email']
+        password = form.cleaned_data['password']
+        remaining = lock_remaining(request, email)
+        if remaining:
+            messages.error(request, f'Too many sign-in attempts. Try again in {max(1, remaining // 60)} minutes.')
+            return render(request, self.template_name, {'form': form})
+
+        user = authenticate(email=email, password=password)
+        if user is None:
+            # Django refuses inactive accounts in authenticate(). Explain pending confirmation
+            # separately from an administrative block, and throttle repeated attempts.
+            pending = User.objects.filter(email__iexact=email).first()
+            if pending and pending.check_password(password):
+                if pending.is_suspended:
+                    messages.error(request, 'This account is suspended. Please contact support.')
+                elif pending.disabled_by_admin or pending.verified_email:
+                    messages.error(request, 'This account has been deactivated. Please contact support.')
+                else:
+                    self._resend_confirmation(request, pending)
+                    messages.warning(
+                        request, 'Please confirm your email first — we just sent you a new confirmation link.'
+                    )
+            else:
+                record_failure(request, email)
+                messages.warning(request, 'Invalid email or password')
+            return render(request, self.template_name, {'form': form})
+
+        if user.disabled_by_admin:
+            messages.error(request, 'This account has been deactivated. Please contact support.')
+            return render(request, self.template_name, {'form': form})
+        if not user.verified_email:
+            self._resend_confirmation(request, user)
+            messages.warning(request, 'Your email is not verified. A new confirmation link has been sent.')
+            return render(request, self.template_name, {'form': form})
+        if user.is_suspended:
+            messages.error(
+                request,
+                f'Your account is suspended until {user.suspended_until:%Y-%m-%d %H:%M}. '
+                f'Reason: {user.suspension_reason or "Violation of terms"}',
+            )
+            return render(request, self.template_name, {'form': form})
+
+        clear_failures(request, email)
+        login(request, user)
+        log_activity('login', request, user=user, data={'username': user.display_name})
+        messages.success(request, f'Welcome back, {user.display_name}!')
+        return redirect(next_page or 'main:index')
 
 
 class ForgotPasswordView(View):

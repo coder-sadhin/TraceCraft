@@ -19,6 +19,7 @@ from labels.models import ImageCertificate, ImageCheck
 from labels.views import can_manage, readable_images, valid_photo
 from marketplace.activity import client_ip
 from marketplace.models import Product, ProductImage
+from marketplace.visibility import product_visible
 from panel.views import admin_required
 
 CHECKS_PER_HOUR = 60
@@ -34,8 +35,7 @@ logger = logging.getLogger(__name__)
 
 
 def _visible(user, product):
-    return product.is_approved or (user.is_authenticated and (user.is_admin or user.pk in (
-        product.creator_id, product.current_owner_id)))  # fmt: skip
+    return product_visible(user, product)
 
 
 # ------------------------------------------------------------------ downloads

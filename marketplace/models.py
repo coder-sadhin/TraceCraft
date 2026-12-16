@@ -207,8 +207,15 @@ class ProductImage(models.Model):
         return f'Image {self.position} of {self.product.unique_code}'
 
     @property
+    def original_url(self):
+        return reverse('labels:product_original_image', args=[self.product.unique_code, self.pk])
+
+    @property
     def display_url(self):
-        return self.display_image.url if self.display_image else self.image.url
+        # Always through the permission-checked view: display copies live under
+        # certified/, which is not a public media folder (personal certificate files
+        # share that prefix), so a direct .url would 404 behind the media allowlist.
+        return reverse('labels:product_display_image', args=[self.product.unique_code, self.pk])
 
 
 class OwnershipTransfer(models.Model):

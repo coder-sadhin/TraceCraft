@@ -126,7 +126,14 @@ class ChainToken(models.Model):
 
     class Meta:
         ordering = ['-created_at']
-        constraints = [models.UniqueConstraint(fields=['product', 'network'], name='uq_token_product_network')]
+        constraints = [
+            models.UniqueConstraint(fields=['product', 'network'], name='uq_token_product_network'),
+            models.UniqueConstraint(
+                fields=['network', 'token_id'],
+                condition=models.Q(token_id__isnull=False),
+                name='uq_token_network_token_id',
+            ),
+        ]
 
     def __str__(self):
         return f'Token {self.token_id or "?"} ({self.network}) for {self.product.unique_code}'
@@ -163,6 +170,13 @@ class ChainTransfer(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['ownership_transfer'],
+                condition=models.Q(ownership_transfer__isnull=False),
+                name='uq_chain_transfer_ownership',
+            ),
+        ]
 
     def __str__(self):
         return f'Chain transfer {self.transaction_hash[:14] or "(pending)"}'

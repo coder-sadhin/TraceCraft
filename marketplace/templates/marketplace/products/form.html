@@ -55,7 +55,7 @@
             <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-4">
                 {% for img in product.images.all %}
                 <label class="relative block aspect-square rounded-lg overflow-hidden border cursor-pointer">
-                    <img src="{{ img.image.url }}" class="w-full h-full object-cover" alt="">
+                    <img src="{{ img.original_url }}" class="w-full h-full object-cover" alt="">
                     <input type="checkbox" name="remove_image" value="{{ img.pk }}" class="absolute top-1 right-1 h-4 w-4">
                 </label>
                 {% endfor %}

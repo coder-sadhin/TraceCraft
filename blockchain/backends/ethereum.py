@@ -5,9 +5,20 @@ registry owner, so transactions use transact() without manual signing.
 """
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
+from django.conf import settings
+
 CONTRACT_DIR = Path(__file__).resolve().parent.parent / 'contracts'
+
+
+def price_minor_units(price):
+    value = Decimal(str(price))
+    minor = value * 100
+    if not minor.is_finite() or minor != minor.to_integral_value():
+        raise ValueError('Price must be a finite amount with at most two decimal places.')
+    return int(minor)
 
 
 def load_abi():
@@ -46,6 +57,31 @@ class EthereumBackend:
             raise RuntimeError(
                 f'Cannot reach the Ethereum node at {self.config.rpc_url}. ' 'Start it with: npm run chain'
             )
+        actual_chain_id = int(self.w3.eth.chain_id)
+        if actual_chain_id != int(self.config.chain_id):
+            raise RuntimeError(f'Ethereum chain ID is {actual_chain_id}, expected {self.config.chain_id}.')
+
+    def _validate_receipt(self, receipt, sender=None, recipient=None):
+        if receipt['blockNumber'] is None:
+            raise RuntimeError('Transaction has not been mined.')
+        if receipt['status'] != 1:
+            raise RuntimeError('Transaction reverted on-chain.')
+        required = int(getattr(settings, 'BLOCKCHAIN_CONFIRMATIONS', 1))
+        confirmations = max(0, int(self.w3.eth.block_number) - int(receipt['blockNumber']) + 1)
+        if confirmations < required:
+            raise RuntimeError(f'Transaction has {confirmations} confirmations; {required} required.')
+        if sender and (not receipt['from'] or receipt['from'].lower() != sender.lower()):
+            raise RuntimeError('Transaction sender does not match the blockchain operator.')
+        if recipient is not None:
+            actual = receipt['to'] or ''
+            expected = recipient or ''
+            if actual.lower() != expected.lower():
+                raise RuntimeError('Transaction recipient does not match the expected contract or account.')
+
+    def _wait_for_receipt(self, tx_hash, sender=None, recipient=None):
+        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
+        self._validate_receipt(receipt, sender=sender, recipient=recipient)
+        return receipt
 
     def operator(self):
         accounts = self.w3.eth.accounts
@@ -96,10 +132,9 @@ class EthereumBackend:
     # --- transactions --------------------------------------------------------
     def _send(self, fn, gas=500_000):
         self._require_connection()
-        tx_hash = fn.transact({'from': self.operator(), 'gas': gas})
-        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
-        if receipt.status != 1:
-            raise RuntimeError('Transaction reverted on-chain.')
+        operator = self.operator()
+        tx_hash = fn.transact({'from': operator, 'gas': gas})
+        receipt = self._wait_for_receipt(tx_hash, sender=operator, recipient=self.config.contract_address)
         return receipt, {
             'transaction_hash': self.w3.to_hex(tx_hash),
             'block_number': receipt.blockNumber,
@@ -111,7 +146,9 @@ class EthereumBackend:
         factory = self.w3.eth.contract(abi=load_abi(), bytecode=load_bytecode())
         operator = self.operator()
         tx_hash = factory.constructor().transact({'from': operator, 'gas': 3_000_000})
-        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
+        receipt = self._wait_for_receipt(tx_hash, sender=operator, recipient=None)
+        if not receipt.contractAddress:
+            raise RuntimeError('Deployment receipt contains no contract address.')
         return {
             'contract_address': receipt.contractAddress,
             'deployer': operator,
@@ -119,22 +156,80 @@ class EthereumBackend:
             'block_number': receipt.blockNumber,
         }
 
+    @staticmethod
+    def _event_result(event):
+        tx_hash = event['transactionHash']
+        return {
+            'transaction_hash': tx_hash.hex() if hasattr(tx_hash, 'hex') else str(tx_hash),
+            'block_number': event['blockNumber'],
+            'gas_used': None,
+        }
+
+    def find_mint(self, product_code):
+        try:
+            data = self.contract.functions.getProductByCode(product_code).call()
+        except Exception:
+            return None
+        if not data or not int(data[0]):
+            return None
+        result = {'token_id': int(data[0]), 'transaction_hash': '', 'block_number': None, 'gas_used': None}
+        events = self.contract.events.ProductMinted().get_logs(from_block=0, to_block='latest')
+        for event in events:
+            if event['args']['productCode'] == product_code:
+                result.update(self._event_result(event))
+        return result
+
+    def find_transfer(self, token_id, from_address, to_address, minor_units):
+        events = self.contract.events.OwnershipTransferred().get_logs(from_block=0, to_block='latest')
+        matches = [
+            event
+            for event in events
+            if int(event['args']['tokenId']) == int(token_id)
+            and event['args']['from'].lower() == from_address.lower()
+            and event['args']['to'].lower() == to_address.lower()
+            and int(event['args']['price']) == minor_units
+        ]
+        return self._event_result(matches[-1]) if matches else None
+
     def mint(self, product_code, metadata_uri, creator_address):
         creator = self.w3.to_checksum_address(creator_address)
-        receipt, result = self._send(self.contract.functions.mintProduct(product_code, metadata_uri, creator))
+        existing = self.find_mint(product_code)
+        if existing:
+            return existing
+        try:
+            receipt, result = self._send(self.contract.functions.mintProduct(product_code, metadata_uri, creator))
+        except Exception:
+            existing = self.find_mint(product_code)
+            if existing:
+                return existing
+            raise
         events = self.contract.events.ProductMinted().process_receipt(receipt)
         if not events:
             raise RuntimeError('Mint transaction emitted no ProductMinted event.')
         result['token_id'] = int(events[0]['args']['tokenId'])
         return result
 
-    def transfer(self, token_id, from_address, to_address, price):
+    def transfer(self, token_id, from_address, to_address, price, operation_id=None):
+        minor_units = price_minor_units(price)
         on_chain_owner = self.owner_of(token_id)
-        if on_chain_owner and on_chain_owner.lower() != from_address.lower():
+        if on_chain_owner is None:
+            raise RuntimeError(f'Token {token_id} does not exist on-chain.')
+        if on_chain_owner.lower() == to_address.lower():
+            existing = self.find_transfer(token_id, from_address, to_address, minor_units)
+            if existing:
+                return existing
+            raise RuntimeError('Self transfer is not allowed.')
+        if on_chain_owner.lower() != from_address.lower():
             raise RuntimeError(f'On-chain owner of token {token_id} is {on_chain_owner}, not {from_address}.')
         to = self.w3.to_checksum_address(to_address)
-        _, result = self._send(self.contract.functions.transferOwnership(int(token_id), to, int(round(price))))
-        return result
+        try:
+            _, result = self._send(self.contract.functions.transferOwnership(int(token_id), to, minor_units))
+            return result
+        except Exception:
+            existing = self.find_transfer(token_id, from_address, to_address, minor_units)
+            if existing:
+                return existing
+            raise
 
     def anchor(self, kind, data_hash, meta=None):
         """Anchor a hash on-chain as the data of a zero-value transaction to the operator itself."""
@@ -143,7 +238,7 @@ class EthereumBackend:
         tx_hash = self.w3.eth.send_transaction(
             {'from': op, 'to': op, 'value': 0, 'gas': 60_000, 'data': '0x' + data_hash.removeprefix('0x')}
         )
-        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
+        receipt = self._wait_for_receipt(tx_hash, sender=op, recipient=op)
         return {
             'transaction_hash': self.w3.to_hex(tx_hash),
             'block_number': receipt.blockNumber,
@@ -158,16 +253,37 @@ class EthereumBackend:
 
         try:
             tx = self.w3.eth.get_transaction(tx_hash)
+            receipt = self.w3.eth.get_transaction_receipt(tx_hash)
         except TransactionNotFound:
             return None
+        result = {'transaction_hash': tx_hash, 'block_number': tx['blockNumber'], 'valid': False, 'reason': ''}
+        if tx['blockNumber'] is None or receipt['blockNumber'] is None:
+            result['reason'] = 'transaction has not been mined'
+            return result
         data = tx['input'].hex() if hasattr(tx['input'], 'hex') else str(tx['input'])
-        valid = data.removeprefix('0x').lower() == data_hash.removeprefix('0x').lower()
-        return {
-            'transaction_hash': tx_hash,
-            'block_number': tx['blockNumber'],
-            'valid': valid,
-            'reason': '' if valid else 'on-chain data does not match',
-        }
+        if data.removeprefix('0x').lower() != data_hash.removeprefix('0x').lower():
+            result['reason'] = 'on-chain data does not match'
+            return result
+        if tx.get('chainId') is None or int(tx['chainId']) != int(self.config.chain_id):
+            result['reason'] = 'transaction chain ID does not match'
+            return result
+        operator = self.operator()
+        if not tx['from'] or tx['from'].lower() != operator.lower():
+            result['reason'] = 'transaction sender is not the blockchain operator'
+            return result
+        if not tx['to'] or tx['to'].lower() != operator.lower():
+            result['reason'] = 'transaction recipient is not the blockchain operator'
+            return result
+        if receipt['status'] != 1:
+            result['reason'] = 'transaction reverted on-chain'
+            return result
+        required = int(getattr(settings, 'BLOCKCHAIN_CONFIRMATIONS', 1))
+        confirmations = max(0, int(self.w3.eth.block_number) - int(receipt['blockNumber']) + 1)
+        if confirmations < required:
+            result['reason'] = f'only {confirmations} of {required} required confirmations'
+            return result
+        result['valid'] = True
+        return result
 
     def owner_of(self, token_id):
         self._require_connection()

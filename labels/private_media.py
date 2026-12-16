@@ -12,12 +12,17 @@ pages link here instead and every request is permission-checked:
 import mimetypes
 
 from django.contrib.auth.decorators import login_required
+from django.conf import settings
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from django.views.static import serve
 
-from labels.models import ImageCertificate, SecurityLabel
+from customauth.models import User
+from labels.models import ImageCertificate, ScanRecord, SecurityLabel
 from labels.views import can_view
-from marketplace.models import OwnershipTransfer
+from marketplace.models import OwnershipTransfer, Product, ProductImage
+from marketplace.visibility import product_visible
 
 
 def _inline(fieldfile):
@@ -67,3 +72,62 @@ def receipt(request, transfer_id):
     if not (user.is_admin or user.pk in (transfer.from_user_id, transfer.to_user_id)):
         raise Http404
     return _inline(transfer.payment_receipt)
+
+
+def product_display_image(request, product_code, image_id):
+    """The public certified copy, or the original only when it is the displayed fallback."""
+    product = get_object_or_404(Product, unique_code=product_code)
+    image = get_object_or_404(ProductImage, pk=image_id, product=product)
+    if not product_visible(request.user, product):
+        raise Http404
+    return _inline(image.display_image or image.image)
+
+
+@login_required
+def product_original_image(request, product_code, image_id):
+    """Uncertified originals are available only to the creator, current owner and admins."""
+    product = get_object_or_404(Product, unique_code=product_code)
+    image = get_object_or_404(ProductImage, pk=image_id, product=product)
+    user = request.user
+    if not (user.is_admin or user.pk in (product.creator_id, product.current_owner_id)):
+        raise Http404
+    return _inline(image.image)
+
+
+@login_required
+def payment_qr(request, user_id):
+    """Payment QR: its owner/admins, or a buyer/seller with an order paying a platform admin."""
+    target = get_object_or_404(User.objects.select_related('profile'), pk=user_id)
+    user = request.user
+    allowed = user.is_admin or user.pk == target.pk
+    if not allowed and target.is_admin:
+        allowed = OwnershipTransfer.objects.filter(Q(from_user=user) | Q(to_user=user)).exists()
+    if not allowed:
+        raise Http404
+    return _inline(target.profile.payment_qr)
+
+
+def scan_photo(request, scan_id):
+    """The uploaded photo of a label scan.
+
+    A scan result is reachable by its unguessable UUID, so its photo is too — but the
+    file is served here instead of /media/ because the stored filename is a timestamp
+    and would let anyone enumerate other people's uploads."""
+    scan = get_object_or_404(ScanRecord, pk=scan_id)
+    return _inline(scan.image)
+
+
+def scan_damage(request, scan_id):
+    """The print-damage overlay belonging to a scan result."""
+    scan = get_object_or_404(ScanRecord, pk=scan_id)
+    return _inline(scan.overlay)
+
+
+PUBLIC_MEDIA_PREFIXES = ('avatars/', 'image-checks/', 'products/certified/', 'qrcodes/')
+
+
+def development_media(request, path):
+    """Development equivalent of the nginx media allowlist; private folders never use static()."""
+    if not path.startswith(PUBLIC_MEDIA_PREFIXES):
+        raise Http404
+    return serve(request, path, document_root=settings.MEDIA_ROOT)

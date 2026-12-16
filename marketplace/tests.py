@@ -124,3 +124,89 @@ class MarketplaceFlowTests(TestCase):
         self.assertRedirects(self.client.get('/admin/'), '/', fetch_redirect_response=False)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get('/admin/blockchain/').status_code, 200)
+
+
+class ResaleAuthorizationTests(TestCase):
+    def setUp(self):
+        mk = lambda name: User.objects.create_user(  # noqa: E731
+            email=f'{name}@example.com', password=PASSWORD, username=name, verified_email=True
+        )
+        self.potter, self.buyer, self.collector = mk('potter'), mk('buyer'), mk('collector')
+
+    def product(self, code, owner=None, **state):
+        owner = owner or self.potter
+        return Product.objects.create(
+            unique_code=code,
+            name=code,
+            creator=self.potter,
+            current_owner=owner,
+            current_price=Decimal('10000'),
+            **state,
+        )
+
+    def completed_sale(self, product, seller, buyer):
+        return OwnershipTransfer.objects.create(
+            product=product,
+            from_user=seller,
+            to_user=buyer,
+            sale_price=product.current_price,
+            status=OwnershipTransfer.STATUS_COMPLETED,
+        )
+
+    def resell(self, product, user):
+        self.client.force_login(user)
+        return self.client.post(
+            f'/products/{product.unique_code}/resell/', {'current_price': '20000', 'condition': 'like_new'}
+        )
+
+    def assert_resale_blocked(self, product):
+        response = self.resell(product, product.current_owner)
+        self.assertRedirects(response, product.get_absolute_url(), fetch_redirect_response=False)
+        product.refresh_from_db()
+        self.assertFalse(product.is_listed)
+
+    def test_pending_product_cannot_use_resale_to_become_listed(self):
+        product = self.product('TC-RESALE-PENDING')
+        self.assert_resale_blocked(product)
+        self.assertEqual(product.status, Product.STATUS_PENDING_APPROVAL)
+        self.assertFalse(product.is_approved)
+
+    def test_rejected_product_cannot_be_reapproved_by_owner(self):
+        product = self.product(
+            'TC-RESALE-REJECTED', is_approved=False, status=Product.STATUS_REJECTED
+        )
+        self.completed_sale(product, self.potter, self.buyer)
+        product.current_owner = self.buyer
+        product.save(update_fields=['current_owner'])
+        self.assert_resale_blocked(product)
+        self.assertEqual(product.status, Product.STATUS_REJECTED)
+        self.assertFalse(product.is_approved)
+
+    def test_approved_but_unsold_product_cannot_be_resold(self):
+        product = self.product('TC-RESALE-UNSOLD', is_approved=True, status=Product.STATUS_ACTIVE)
+        self.assert_resale_blocked(product)
+        self.assertTrue(product.is_approved)
+
+    def test_sold_item_can_be_listed_by_its_new_owner(self):
+        product = self.product(
+            'TC-RESALE-SOLD', owner=self.buyer, is_approved=True, status=Product.STATUS_SOLD
+        )
+        self.completed_sale(product, self.potter, self.buyer)
+        response = self.resell(product, self.buyer)
+        self.assertRedirects(response, product.get_absolute_url(), fetch_redirect_response=False)
+        product.refresh_from_db()
+        self.assertTrue(product.is_approved and product.is_listed)
+        self.assertEqual(product.status, Product.STATUS_ACTIVE)
+        self.assertEqual(product.current_price, Decimal('20000'))
+
+    def test_repurchased_item_can_be_listed_again(self):
+        product = self.product(
+            'TC-RESALE-REPURCHASED', owner=self.potter, is_approved=True, status=Product.STATUS_SOLD
+        )
+        self.completed_sale(product, self.potter, self.buyer)
+        self.completed_sale(product, self.buyer, self.potter)
+        response = self.resell(product, self.potter)
+        self.assertRedirects(response, product.get_absolute_url(), fetch_redirect_response=False)
+        product.refresh_from_db()
+        self.assertTrue(product.is_listed and product.is_approved)
+        self.assertEqual(product.transfers.filter(status=OwnershipTransfer.STATUS_COMPLETED).count(), 2)

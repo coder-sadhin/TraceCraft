@@ -75,6 +75,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'customauth.middleware.AccountStatusMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -293,6 +294,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
 BLOCKCHAIN_DEFAULT_MODE = os.getenv('BLOCKCHAIN_MODE', 'local')
 BLOCKCHAIN_RPC_URL = os.getenv('BLOCKCHAIN_RPC_URL', 'http://127.0.0.1:8545')
 BLOCKCHAIN_CHAIN_ID = int(os.getenv('BLOCKCHAIN_CHAIN_ID', 1337))
+BLOCKCHAIN_CONFIRMATIONS = int(os.getenv('BLOCKCHAIN_CONFIRMATIONS', '1'))
 
 # Invisible security labels ---------------------------------------------------
 # Secret that scrambles the hidden code. Labels printed with one secret can
@@ -333,6 +335,7 @@ if os.getenv('HTTPS', '0') == '1':
 # Set TRUST_X_FORWARDED_FOR=1 only when a reverse proxy (nginx, a load balancer) sets the header;
 # without a proxy, clients could fake it to bypass rate limits.
 TRUST_X_FORWARDED_FOR = os.getenv('TRUST_X_FORWARDED_FOR', '0') == '1'
+
 CSRF_TRUSTED_ORIGINS = [o for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o]
 
 # Cache -------------------------------------------------------------------------

@@ -149,8 +149,8 @@ def _soft_to_hard(soft, key, n):
     return soft, (soft > 0).astype(np.uint8)
 
 
-def _rs_decode(soft, key, nsym, total_bytes_):
-    """Reed-Solomon decode with escalating erasure lists -> (message, corrected, erasures) | None."""
+def _rs_decode(soft, key, nsym, total_bytes_, authenticate):
+    """Try escalating erasure lists until a candidate also passes HMAC/CRC validation."""
     n = total_bytes_ * 8
     soft, hard = _soft_to_hard(soft, key, n)
     coded = np.packbits(hard).tobytes()
@@ -158,30 +158,40 @@ def _rs_decode(soft, key, nsym, total_bytes_):
     byte_rel = np.abs(soft).reshape(-1, 8).min(axis=1)
     order = list(np.argsort(byte_rel))  # least reliable first
     rsc = RSCodec(nsym)
+    reason = 'error correction failed'
     for k in range(0, nsym + 1):
         erase = sorted(int(i) for i in order[:k])
         try:
             msg, _, errata = rsc.decode(coded, erase_pos=erase or None)
         except ReedSolomonError:
             continue
-        return bytes(msg), len(errata), k
-    return None
+        valid, reason = authenticate(bytes(msg))
+        if valid:
+            return bytes(msg), len(errata), k, ''
+        # RS success alone is not enough: a miscorrected candidate must not stop the search.
+    return None, 0, 0, reason
 
 
 def _decode_v2(soft, key) -> PayloadResult:
-    out = _rs_decode(soft, key, V2_NSYM, V2_TOTAL_BYTES)
-    if out is None:
-        return PayloadResult(False, reason='error correction failed')
-    msg, corrected, k = out
+    def authenticate(msg):
+        if len(msg) < V2_DATA_BYTES:
+            return False, 'incomplete payload'
+        body = msg[:V2_DATA_BYTES]
+        if body[0] != V2_VERSION:
+            return False, 'unsupported payload version'
+        value = int.from_bytes(body[1 : 1 + DATA_BYTES], 'big')
+        if value == 0 or value >= 10**CODE_DIGITS:
+            return False, 'code out of range'
+        if not hmac.compare_digest(body[10:12], _tag(key, body[:10])):
+            return False, 'signature mismatch'
+        return True, ''
+
+    msg, corrected, k, reason = _rs_decode(soft, key, V2_NSYM, V2_TOTAL_BYTES, authenticate)
+    if msg is None:
+        return PayloadResult(False, reason=reason)
     body = msg[:V2_DATA_BYTES]
-    if body[0] != V2_VERSION:
-        return PayloadResult(False, reason='unsupported payload version')
     value = int.from_bytes(body[1 : 1 + DATA_BYTES], 'big')
-    if value == 0 or value >= 10**CODE_DIGITS:
-        return PayloadResult(False, reason='code out of range')
-    product, day, tag = body[6:8], int.from_bytes(body[8:10], 'big'), body[10:12]
-    if not hmac.compare_digest(tag, _tag(key, body[:10])):
-        return PayloadResult(False, reason='signature mismatch')
+    product, day = body[6:8], int.from_bytes(body[8:10], 'big')
     _, hard = _soft_to_hard(soft, key, V2_TOTAL_BYTES * 8)
     return PayloadResult(
         True, str(value).zfill(CODE_DIGITS), corrected=corrected, erasures=k,
@@ -190,16 +200,23 @@ def _decode_v2(soft, key) -> PayloadResult:
 
 
 def _decode_v1(soft, key) -> PayloadResult:
-    out = _rs_decode(soft, key, V1_NSYM, V1_TOTAL_BYTES)
-    if out is None:
-        return PayloadResult(False, reason='error correction failed')
-    msg, corrected, k = out
-    data, crc = msg[:DATA_BYTES], int.from_bytes(msg[DATA_BYTES : DATA_BYTES + CRC_BYTES], 'big')
-    if crc16(data) != crc:
-        return PayloadResult(False, reason='checksum failed')
+    def authenticate(msg):
+        if len(msg) < DATA_BYTES + CRC_BYTES:
+            return False, 'incomplete payload'
+        data = msg[:DATA_BYTES]
+        crc = int.from_bytes(msg[DATA_BYTES : DATA_BYTES + CRC_BYTES], 'big')
+        if crc16(data) != crc:
+            return False, 'checksum failed'
+        value = int.from_bytes(data, 'big')
+        if value == 0 or value >= 10**CODE_DIGITS:
+            return False, 'code out of range'
+        return True, ''
+
+    msg, corrected, k, reason = _rs_decode(soft, key, V1_NSYM, V1_TOTAL_BYTES, authenticate)
+    if msg is None:
+        return PayloadResult(False, reason=reason)
+    data = msg[:DATA_BYTES]
     value = int.from_bytes(data, 'big')
-    if value == 0 or value >= 10**CODE_DIGITS:
-        return PayloadResult(False, reason='code out of range')
     _, hard = _soft_to_hard(soft, key, V1_TOTAL_BYTES * 8)
     return PayloadResult(True, str(value).zfill(CODE_DIGITS), corrected=corrected, erasures=k, version=1, bits=hard)
 

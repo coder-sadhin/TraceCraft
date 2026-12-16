@@ -62,11 +62,13 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     is_staff = models.BooleanField(_("Staff Status"), default=False)
     is_active = models.BooleanField(_("Active Status"), default=True)
+    disabled_by_admin = models.BooleanField(default=False)
     accepted_terms = models.BooleanField(_("accepted terms"), default=False)
     read_terms = models.BooleanField(_("terms read"), default=False)
     date_joined = models.DateTimeField(_("Date Joined"), auto_now_add=True)
     last_updated = models.DateTimeField(_("Last Updated"), auto_now=True)
     email_token = models.CharField(max_length=255, null=True, blank=True, verbose_name=_("email token"))
+    email_token_created_at = models.DateTimeField(null=True, blank=True)
     password_reset_token = models.CharField(
         max_length=255, null=True, blank=True, verbose_name=_("password reset token")
     )

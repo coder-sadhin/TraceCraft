@@ -8,6 +8,8 @@ urlpatterns = [
     # public verification
     path('verify/', views.verify, name='verify'),
     path('verify/result/<uuid:scan_id>/', views.verify_result, name='verify_result'),
+    path('verify/result/<uuid:scan_id>/photo.jpg', private_media.scan_photo, name='scan_photo'),
+    path('verify/result/<uuid:scan_id>/damage.png', private_media.scan_damage, name='scan_damage'),
     path('verify/image/', image_views.verify_image, name='verify_image'),
     path('verify/image/result/<uuid:check_id>/', image_views.image_result, name='image_result'),
     path(
@@ -27,6 +29,10 @@ urlpatterns = [
     path('labels/<int:pk>/image.png', private_media.label_image, name='label_image'),
     path('certificates/<str:code>/image/', private_media.certificate_image, name='certificate_image'),
     path('orders/receipt/<int:transfer_id>/', private_media.receipt, name='receipt'),
+    path('products/<str:product_code>/photos/<int:image_id>/image/', private_media.product_display_image,
+         name='product_display_image'),  # fmt: skip
+    path('products/<str:product_code>/photos/<int:image_id>/original/', private_media.product_original_image,
+         name='product_original_image'),  # fmt: skip
     path('labels/<int:pk>/sheet.pdf', views.download_sheet, name='download_sheet'),
     path('labels/<int:pk>/print-test.pdf', views.print_test, name='print_test'),
     path('labels/<int:pk>/revoke/', views.revoke, name='revoke'),

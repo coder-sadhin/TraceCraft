@@ -124,11 +124,14 @@ def safe_lot(value):
 
 
 def label_images(labels):
-    """[(label, PIL image)] with the encoded file opened once."""
+    """[(label, PIL image)] with the encoded file opened once; missing files are skipped."""
     out = []
     for label in labels:
-        with label.encoded_image.open('rb') as fh:
-            out.append((label, Image.open(fh).convert('RGB')))
+        try:
+            with label.encoded_image.open('rb') as fh:
+                out.append((label, Image.open(fh).convert('RGB')))
+        except (OSError, ValueError):
+            continue
     return out
 
 
@@ -320,9 +323,14 @@ def download_png(request, pk):
     label = _get_label(request, pk)
     if label is None:
         return redirect('main:index')
+    try:
+        fh = label.encoded_image.open('rb')
+    except (OSError, ValueError):
+        messages.error(request, 'The encoded label file is missing. Re-issue the label and try again.')
+        return redirect(label)
     services.mark_printed(label)
     return FileResponse(
-        label.encoded_image.open('rb'),
+        fh,
         as_attachment=True,
         filename=f'tracecraft-label-{label.product.unique_code}.png',
     )
@@ -339,9 +347,14 @@ def download_sheet(request, pk):
     except ValueError:
         copies = 12
     lot = safe_lot(request.GET.get('lot'))
+    try:
+        pdf = build_label_sheet(label, copies, lot)
+    except (OSError, ValueError):
+        messages.error(request, 'The encoded label file is missing. Re-issue the label and try again.')
+        return redirect(label)
     services.mark_printed(label)
     name = f'tracecraft-labels-{label.product.unique_code}{"-" + lot if lot else ""}.pdf'
-    return FileResponse(io.BytesIO(build_label_sheet(label, copies, lot)), as_attachment=True, filename=name)
+    return FileResponse(io.BytesIO(pdf), as_attachment=True, filename=name)
 
 
 @login_required
@@ -363,10 +376,14 @@ def download_batch(request):
     except ValueError:
         copies = 2
     lot = safe_lot(request.GET.get('lot'))
+    images = label_images(labels)
+    if not images:
+        messages.error(request, 'The encoded label files are missing. Re-issue the labels and try again.')
+        return redirect('labels:studio')
     buf = io.BytesIO()
     pdf = canvas.Canvas(buf, pagesize=A4)
     pdf.setTitle('TraceCraft label batch')
-    for label, img in label_images(labels):
+    for label, img in images:
         draw_label_grid(
             pdf,
             [img] * copies,
@@ -388,8 +405,13 @@ def print_test(request, pk):
     label = _get_label(request, pk)
     if label is None:
         return redirect('main:index')
+    try:
+        pdf = build_print_test(label)
+    except (OSError, ValueError):
+        messages.error(request, 'The encoded label file is missing. Re-issue the label and try again.')
+        return redirect(label)
     return FileResponse(
-        io.BytesIO(build_print_test(label)),
+        io.BytesIO(pdf),
         as_attachment=True,
         filename=f'tracecraft-print-test-{label.product.unique_code}.pdf',
     )

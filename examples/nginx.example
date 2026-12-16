@@ -42,12 +42,15 @@ server {
     }
 
     # Private uploads: never served directly. Django serves them through
-    # permission-checked views (label images, personal photo copies, receipts, paid files).
-    location ~ ^/media/(labels/encoded|labels/designs|certified|receipts|digital)/ {
+    # permission-checked views (label images, scans, personal copies, receipts, paid files).
+    location ~ ^/media/(labels/encoded|labels/designs|labels/scans|labels/overlays|certified|receipts|digital|payment_qr)/ {
+        return 404;
+    }
+    location ~ ^/media/products/(?!certified/) {
         return 404;
     }
 
-    # Public uploads: product photos, certified display copies, avatars, scan results
+    # Public uploads: certified display copies, avatars, QR links and shareable scan/check results
     location /media/ {
         alias /opt/TraceCraft/media/;
         expires 7d;

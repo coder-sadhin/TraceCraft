@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+from unittest import mock
 from decimal import Decimal
 from pathlib import Path
 
@@ -269,3 +270,65 @@ class FriendlyFeatureTests(TestCase):
             self.assertEqual(r.status_code, 429)
         finally:
             image_views.CHECKS_PER_HOUR = old
+
+
+@override_settings(LABEL_SECRET='unit-test')
+class FailClosedImageTests(TestCase):
+    """A decoded code is accepted only after validation against its own reference."""
+
+    def setUp(self):
+        self.matched = ImageCertificate.objects.create(
+            code='981111111110', kind='display', product_code='TC-A', product_name='A',
+            reference_name='products/a.jpg',
+        )
+        self.identified = ImageCertificate.objects.create(
+            code='982222222220', kind='display', product_code='TC-B', product_name='B',
+            reference_name='products/b.jpg',
+        )
+
+    def check(self, recheck):
+        initial = im.PhotoResult(
+            'matched', ref_id=self.matched.pk, code=self.identified.code, details={'match': 'features'}
+        )
+        from labels import image_index, image_services
+
+        with (
+            mock.patch.object(image_index, 'candidates', return_value=[(self.matched.pk, self.matched.reference_name)]),
+            mock.patch.object(image_index, 'reference', return_value=object()),
+            mock.patch.object(im, 'verify_photo', return_value=initial),
+            mock.patch.object(im, 'verify_against') as verify_against,
+        ):
+            if isinstance(recheck, Exception):
+                verify_against.side_effect = recheck
+            else:
+                verify_against.return_value = recheck
+            check = image_services.check_image(upload(PHOTO))
+        verify_against.assert_called_once()
+        return check
+
+    def assert_certificate_discarded(self, check):
+        self.assertEqual(check.status, ImageCheck.STATUS_UNCERTIFIED)
+        self.assertIsNone(check.certificate)
+        self.assertEqual(check.decoded_code, '')
+        self.assertEqual(check.matched_reference, self.matched.reference_name)
+        self.assertEqual(check.details['certificate_recheck'], 'failed')
+
+    def test_mismatched_reference_requires_successful_exact_recheck(self):
+        recheck = im.PhotoResult(
+            'matched', ref_id=self.identified.pk, code=self.identified.code, details={'match': 'features'}
+        )
+        check = self.check(recheck)
+        self.assertEqual(check.status, ImageCheck.STATUS_CERTIFIED)
+        self.assertEqual(check.certificate, self.identified)
+        self.assertEqual(check.decoded_code, self.identified.code)
+        self.assertEqual(check.matched_reference, self.identified.reference_name)
+
+    def test_failed_recheck_discards_certificate(self):
+        self.assert_certificate_discarded(self.check(im.PhotoResult('not_found', error_code='NO_MATCH')))
+
+    def test_wrong_code_from_recheck_discards_certificate(self):
+        recheck = im.PhotoResult('matched', ref_id=self.identified.pk, code='989999999990')
+        self.assert_certificate_discarded(self.check(recheck))
+
+    def test_lookalike_recheck_exception_discards_certificate(self):
+        self.assert_certificate_discarded(self.check(RuntimeError('alignment failed')))

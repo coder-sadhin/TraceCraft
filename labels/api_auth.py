@@ -18,12 +18,15 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import IntegrityError
 from django.utils import timezone
 
-from labels.models import ApiClient
+from labels import ratelimit
+from labels.models import ApiClient, ApiNonce
 
 RECEIPT_HEADER = {'alg': 'HS256', 'typ': 'JWT', 'kid': 'tracecraft-receipt-v1'}
 
@@ -45,18 +48,24 @@ def sign_request(secret: str, key_id: str, timestamp, nonce: str) -> str:
 
 
 def _rate_limit(client):
-    """Sliding one-minute window per client using the shared cache."""
-    now = int(time.time())
-    bucket = f'labels-api-rate:{client.key_id}:{now // 60}'
-    cache.add(bucket, 0, timeout=120)
-    try:
-        used = cache.incr(bucket)
-    except ValueError:  # key expired between add and incr
-        cache.add(bucket, 1, timeout=120)
-        used = 1
-    if used > client.rate_limit_per_minute:
+    """Atomic one-minute window shared by every production worker."""
+    remaining = ratelimit.consume('labels-api', client.key_id, client.rate_limit_per_minute)
+    if remaining < 0:
         raise ApiError(429, 'RATE_LIMITED', f'Rate limit of {client.rate_limit_per_minute} requests/minute exceeded.')
-    return client.rate_limit_per_minute - used
+    return remaining
+
+
+def claim_nonce(key_id, nonce):
+    """Atomically claim a nonce in Redis, or through a unique database row."""
+    ttl = settings.API_CLOCK_SKEW_SECONDS * 2
+    if ratelimit.redis_enabled():
+        return cache.add(f'labels-api-nonce:{key_id}:{nonce}', 1, timeout=ttl)
+    ApiNonce.objects.filter(key_id=key_id, created_at__lt=timezone.now() - timedelta(seconds=ttl)).delete()
+    try:
+        ApiNonce.objects.create(key_id=key_id, nonce=nonce)
+        return True
+    except IntegrityError:
+        return False
 
 
 def authenticate(request):
@@ -81,7 +90,7 @@ def authenticate(request):
     expected = sign_request(client.secret, key_id, timestamp, nonce)
     if not hmac.compare_digest(expected, signature.lower()):
         raise ApiError(401, 'BAD_SIGNATURE', 'The request signature does not match.')
-    if not cache.add(f'labels-api-nonce:{key_id}:{nonce}', 1, timeout=settings.API_CLOCK_SKEW_SECONDS * 2):
+    if not claim_nonce(key_id, nonce):
         raise ApiError(409, 'REPLAYED_REQUEST', 'This nonce was already used. Sign a fresh request.')
     remaining = _rate_limit(client)
     ApiClient.objects.filter(pk=client.pk).update(request_count=client.request_count + 1, last_used_at=timezone.now())
@@ -123,6 +132,10 @@ def verify_receipt(token: str) -> dict:
         payload = json.loads(_unb64(parts[1]))
     except (ValueError, json.JSONDecodeError):
         raise ApiError(400, 'BAD_RECEIPT', 'The receipt payload is not readable.') from None
-    if int(payload.get('exp', 0)) < time.time():
+    try:
+        exp = int(payload.get('exp', 0))
+    except (TypeError, ValueError):
+        raise ApiError(400, 'BAD_RECEIPT', 'The receipt has an invalid expiry.') from None
+    if exp < time.time():
         raise ApiError(400, 'EXPIRED_RECEIPT', 'The receipt has expired.')
     return payload
