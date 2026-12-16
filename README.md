@@ -381,7 +381,7 @@ The Django admin (Jazzmin) is at `/management/`.
 
 <div align="center">
 <img src="docs/screenshots/mobile.jpg" alt="Mobile: home, menu, process, register" width="92%" />
-<br/><sub>📱 Fully responsive — every page is audited automatically at 390 px and 768 px (no horizontal scrolling, no JS errors)</sub>
+<br/><sub>📱 Fully responsive layouts — phone and desktop screenshots are in <code>docs/screenshots/</code></sub>
 </div>
 
 ---
@@ -890,7 +890,7 @@ styled **404 / 403 / 500** pages (shown when `DEBUG=False`).
 
 - ✅ **104 automated tests** (incl. 6 end-to-end journeys, page/auth/error-page checks, signed payload v2, partner API, receipts, rate limits, print PDFs and private-file permissions): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
-- ✅ **Responsive audit**: a headless-browser script opens all 175 pages as visitor, buyer, seller and admin at **390 px** (phone) and **768 px** (tablet) and checks HTTP status, horizontal overflow and JavaScript errors — all clean
+- ✅ **Page tests**: automated tests open the public information pages, navigation, auth pages and error pages and check HTTP status and content; the codec, API and marketplace tests cover the interactive flows
 - ✅ Accessibility basics: skip-to-content link, visible keyboard focus, labelled icon buttons, `autocomplete` on sign-in forms, reduced-motion support
 - ✅ Link previews (Open Graph) on product pages
 
