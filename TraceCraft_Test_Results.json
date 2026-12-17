@@ -1,0 +1,380 @@
+{
+  "schema": "tracecraft-test-results/v1",
+  "generated_at": "2026-12-17T23:46:30+08:00",
+  "project": {
+    "name": "TraceCraft",
+    "package_version": "1.0.0",
+    "root": "/media/aliak/Projects/final_7th/project/TraceCraft",
+    "git_commit": "bc2680a40b212cea2eee4df96dcf47946a64f877",
+    "source_changes_made": false,
+    "original_development_database_preserved": true,
+    "original_evaluation_files_preserved": true
+  },
+  "environment": {
+    "os": "Zorin OS 18.1 (Ubuntu 24.04 noble base)",
+    "kernel": "Linux 7.0.0-44-generic x86_64",
+    "python": "3.12.13",
+    "django": "5.2.20",
+    "sqlite": "3.45.1",
+    "database_under_test": "Django SQLite shared in-memory test database",
+    "production_database_configuration": "PostgreSQL through DB_* environment variables",
+    "local_postgresql_service": "accepting connections on 127.0.0.1:5432; isolated test blocked because credentials were not available",
+    "ganache": "not configured; no port-8545 listener detected",
+    "requirements_check": "All 34 requirements.txt pins were installed exactly; pip check found no broken requirements",
+    "key_dependency_versions": {
+      "psycopg": "3.3.10",
+      "opencv-python-headless": "5.1.0.95",
+      "numpy": "2.5.5",
+      "pillow": "13.0.0",
+      "web3": "8.0.0",
+      "eth-account": "0.14.0",
+      "cryptography": "51.0.1",
+      "reedsolo": "1.7.0",
+      "reportlab": "5.1.3"
+    }
+  },
+  "test_run": {
+    "command": "LOGS_DIR=verification_artifacts/runtime_logs MEDIA_DIR=verification_artifacts/runtime_media /usr/bin/time -v venv/bin/python manage.py test --verbosity 2",
+    "started_at": "2026-12-17T23:05:04+08:00",
+    "finished_at": "2026-12-17T23:17:34+08:00",
+    "django_reported_duration_seconds": 728.658,
+    "wall_clock_duration": "12:30.19",
+    "maximum_resident_set_bytes": 1755602944,
+    "discovered": 138,
+    "executed": 138,
+    "passed": 136,
+    "failed": 0,
+    "errors": 1,
+    "skipped": 1,
+    "exit_status": 1,
+    "modules": [
+      {
+        "module": "blockchain",
+        "discovered": 12,
+        "executed": 12,
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 1
+      },
+      {
+        "module": "customauth",
+        "discovered": 17,
+        "executed": 17,
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "labels",
+        "discovered": 80,
+        "executed": 80,
+        "passed": 79,
+        "failed": 0,
+        "errors": 1,
+        "skipped": 0
+      },
+      {
+        "module": "marketplace",
+        "discovered": 29,
+        "executed": 29,
+        "passed": 29,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "communication, dashboard and panel",
+        "discovered": 0,
+        "executed": 0,
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "error_details": [
+      {
+        "test": "labels.tests_concurrency.AtomicSecurityTests.test_concurrent_same_nonce_has_exactly_one_winner",
+        "error_type": "django.db.utils.OperationalError",
+        "message": "database table is locked",
+        "root_cause": "Two threads attempted to insert the same API nonce into SQLite. claim_nonce handles IntegrityError but does not retry a recoverable SQLite table-lock OperationalError.",
+        "classification": "database concurrency and application error handling",
+        "recommendation": "Add bounded, short retries for transient SQLite locked/busy errors before returning failure, or use a backend-specific atomic insert-or-ignore operation. Do not weaken the exactly-one-winner assertion.",
+        "isolated_repetitions": {
+          "attempts": 10,
+          "passed": 5,
+          "errored": 5,
+          "conclusion": "Nondeterministic under SQLite; PostgreSQL equivalence was not executed because isolated credentials were unavailable."
+        }
+      }
+    ],
+    "skipped_details": [
+      {
+        "test": "blockchain.tests.GanacheIntegrationTests.test_deploy_idempotent_operations_and_anchor_verification",
+        "reason": "GANACHE_TESTS was unset and no local Ganache listener existed on port 8545",
+        "classification": "external service availability",
+        "recommendation": "To execute it, start a disposable local Ganache instance and set GANACHE_TESTS=1. This audit did not deploy a contract and does not claim live Ethereum testing."
+      }
+    ],
+    "raw_log": "verification_artifacts/logs/full_test_suite.log"
+  },
+  "configuration_checks": {
+    "django_check": {
+      "command": "venv/bin/python manage.py check --verbosity 1",
+      "exit_status": 0,
+      "issues": 0
+    },
+    "development_deploy_check": {
+      "command": "venv/bin/python manage.py check --deploy",
+      "exit_status": 0,
+      "warnings": [
+        "security.W004 HSTS not enabled",
+        "security.W008 HTTPS redirect not enabled",
+        "security.W012 SESSION_COOKIE_SECURE not enabled",
+        "security.W016 CSRF_COOKIE_SECURE not enabled",
+        "security.W018 DEBUG=True"
+      ],
+      "interpretation": "Expected for the current DEBUG=True development configuration; production settings enable the HTTPS controls when HTTPS=1."
+    },
+    "production_like_deploy_check": {
+      "configuration": "DEBUG=0, HTTPS=1, non-secret placeholder secrets, isolated SQLite path",
+      "exit_status": 0,
+      "issues": 0,
+      "https_controls_enabled": true
+    },
+    "migrations": {
+      "command": "venv/bin/python manage.py makemigrations --check --dry-run --verbosity 1",
+      "exit_status": 0,
+      "result": "No changes detected"
+    }
+  },
+  "evaluation_reproduction": {
+    "type": "synthetic print-and-camera simulation; no physical printer/camera validation",
+    "command": "DB_ENGINE=django.db.backends.sqlite3 DB_NAME=verification_artifacts/temp/evaluation.sqlite3 MEDIA_DIR=verification_artifacts/temp/evaluation_media venv/bin/python manage.py label_evaluate --samples 5 --strength 5.0 --out verification_artifacts/evaluation",
+    "started_at": "2026-12-17T23:23:25+08:00",
+    "finished_at": "2026-12-17T23:33:38+08:00",
+    "exit_status": 0,
+    "internal_duration_seconds": 610,
+    "wall_clock_duration": "10:13.64",
+    "random_seed": 2026,
+    "samples_per_condition": 5,
+    "strength": 5.0,
+    "trial_counts": {
+      "embedding_strength": 30,
+      "robustness_sweep": 150,
+      "encoded_label_confusion": 10,
+      "unencoded_logo": 10,
+      "non_label": 5,
+      "total_decoding_attempts": 205,
+      "timed_encoded_label_trials": 190
+    },
+    "summary": {
+      "encoded_success_percent": 100,
+      "unencoded_zero_percent": 100,
+      "non_label_error_percent": 100,
+      "wrong_codes": 0,
+      "psnr_db": 41.11,
+      "ssim": 0.9934,
+      "delta_e_mean": 1.53,
+      "delta_e_p99": 7.69,
+      "mean_decode_time_ms": 1688
+    },
+    "differences_from_saved_results": [
+      {
+        "metric": "Mean decode time",
+        "saved": "1200 ms",
+        "reproduced": "1688 ms",
+        "explanation": "Timing is machine- and load-dependent. The saved CSV contains no per-trial timing records, so exact historical timing cannot be independently reconstructed."
+      },
+      {
+        "metric": "JPEG quality 30",
+        "saved": "4/5 (80%)",
+        "reproduced": "3/5 (60%)",
+        "explanation": "Borderline numerical/decoding result differs under the current execution environment."
+      },
+      {
+        "metric": "Exposure 0.4x",
+        "saved": "5/5 (100%)",
+        "reproduced": "4/5 (80%)",
+        "explanation": "Borderline numerical/decoding result differs under the current execution environment."
+      },
+      {
+        "metric": "Minor metric formatting",
+        "saved": "Examples include Delta E 0.89 at strength 3 and SSIM 0.9848 at strength 8",
+        "reproduced": "0.90 and 0.9847 respectively",
+        "explanation": "Very small metric or formatting difference; primary strength-5 PSNR, SSIM and Delta E match."
+      }
+    ],
+    "original_result_sha256_before": {
+      "docs/evaluation/evaluation.csv": "30672f09c9999b76cf6ec6e192fc2aec4d6084fc5c9f4367692e175ceb7bfafa",
+      "docs/evaluation/evaluation.md": "ca34ded59c9c342efbec3457d4e28cdc639d2296a3623b1fca50eefdb45a5e8b",
+      "db.sqlite3": "4adcfa6a19af6b9350c03b57a9a011e2c9ea53c21c186b9793e8f72487218155"
+    },
+    "original_result_sha256_after": {
+      "docs/evaluation/evaluation.csv": "30672f09c9999b76cf6ec6e192fc2aec4d6084fc5c9f4367692e175ceb7bfafa",
+      "docs/evaluation/evaluation.md": "ca34ded59c9c342efbec3457d4e28cdc639d2296a3623b1fca50eefdb45a5e8b",
+      "db.sqlite3": "4adcfa6a19af6b9350c03b57a9a011e2c9ea53c21c186b9793e8f72487218155"
+    },
+    "reproduced_files": {
+      "csv": "verification_artifacts/evaluation/evaluation.csv",
+      "markdown": "verification_artifacts/evaluation/evaluation.md",
+      "raw_log": "verification_artifacts/logs/evaluation_reproduction.log"
+    }
+  },
+  "security_and_reliability_checks": {
+    "wallet_encryption_compatibility": {
+      "database": "isolated copy only",
+      "wallets_checked": 9,
+      "decrypted_to_matching_address": 9,
+      "decryption_failures": 0,
+      "address_mismatches": 0,
+      "finding": "Compatibility is confirmed with the current Django SECRET_KEY. The encryption key is derived directly from SECRET_KEY, so key rotation without re-encryption makes stored wallets undecryptable."
+    },
+    "label_secret_compatibility": {
+      "database": "isolated copy only",
+      "security_labels_checked": 17,
+      "decoded_with_expected_code": 17,
+      "wrong_codes": 0,
+      "decoder_errors": 0,
+      "missing_encoded_files": 0,
+      "label_secret_is_documented_default": true,
+      "api_receipt_secret_equals_label_secret": true
+    },
+    "secret_metadata_only": {
+      "django_secret_key_length": 50,
+      "django_secret_key_unique_characters": 34,
+      "django_secret_key_has_django_insecure_prefix": false,
+      "secret_values_exposed": false
+    },
+    "authorization_consistency": {
+      "private_media_tests_passed": true,
+      "confirmed_issue": "Any authenticated user with any transfer record can retrieve any admin payment QR because labels/private_media.py does not bind that transfer to the target admin."
+    },
+    "image_upload_limits": {
+      "label_and_image_api_per_file_limit": "15 MB with readable-image verification",
+      "product_listing_limit": "5 MB and extension check in marketplace/uploads.py",
+      "nginx_example_client_limit": "60 MB",
+      "coverage_note": "Invalid uploads are tested. A dedicated oversized-image or decompression-bomb test was not found."
+    }
+  },
+  "issues": [
+    {
+      "id": "TC-001",
+      "severity": "Medium",
+      "status": "confirmed",
+      "area": "database concurrency",
+      "summary": "API nonce claiming intermittently raises SQLite database-table-locked errors.",
+      "evidence": "Full-suite error plus 5 errors in 10 isolated repetitions.",
+      "recommended_fix": "Add bounded retry handling for transient SQLite locked/busy errors while preserving exactly-once semantics."
+    },
+    {
+      "id": "TC-002",
+      "severity": "High",
+      "status": "confirmed",
+      "area": "deployment packaging",
+      "summary": "requirements.txt pins psycopg 3.3.10 while requirements-deploy.txt pins psycopg 3.2.9.",
+      "evidence": "Mutually exclusive exact pins at requirements.txt:17 and requirements-deploy.txt:3.",
+      "recommended_fix": "Remove the duplicate deploy requirement or align it with the primary pin before using the documented server installation command."
+    },
+    {
+      "id": "TC-003",
+      "severity": "Medium",
+      "status": "confirmed",
+      "area": "authorization",
+      "summary": "Payment-QR access for admin targets is broader than the stated order-participant rule.",
+      "evidence": "labels/private_media.py grants access when the requester has any transfer record; labels/tests_v2.py currently expects this broad result.",
+      "recommended_fix": "Bind access to a transfer that actually pays the target admin and update the test to reject unrelated transfers."
+    },
+    {
+      "id": "TC-004",
+      "severity": "Medium",
+      "status": "confirmed",
+      "area": "production secret configuration",
+      "summary": "The local LABEL_SECRET and API_RECEIPT_SECRET use documented development defaults, and receipt signing reuses the label secret.",
+      "evidence": "Isolated diagnostic found both equal to the documented default. All current dev labels decode with that secret.",
+      "recommended_fix": "Before real labels are printed, set a long random LABEL_SECRET and a separate API_RECEIPT_SECRET, back them up and never rotate LABEL_SECRET without replacing printed labels."
+    },
+    {
+      "id": "TC-005",
+      "severity": "Medium",
+      "status": "confirmed_operational_risk",
+      "area": "wallet encryption",
+      "summary": "Wallet compatibility depends on retaining the same Django SECRET_KEY.",
+      "evidence": "All 9 wallets in the isolated copy decrypt to matching addresses with the current key; blockchain/wallets.py derives the Fernet key from SECRET_KEY.",
+      "recommended_fix": "Document a key-rotation/re-encryption procedure before rotating SECRET_KEY."
+    },
+    {
+      "id": "TC-006",
+      "severity": "Low",
+      "status": "confirmed",
+      "area": "documentation",
+      "summary": "README reports 104 tests although the current suite contains and executed 138 tests.",
+      "evidence": "Django discovered 138 tests; README command reference says 104.",
+      "recommended_fix": "Update the README and thesis test count to the executed 138-test result."
+    },
+    {
+      "id": "TC-007",
+      "severity": "Low",
+      "status": "confirmed",
+      "area": "evaluation reproducibility",
+      "summary": "The evaluation command defaults to six samples and writes to the configured database and docs/evaluation by default.",
+      "evidence": "Thesis settings require explicit --samples 5 --strength 5.0 --out <isolated-directory>.",
+      "recommended_fix": "Document the isolated five-sample command and avoid overwriting thesis result files during reproduction."
+    },
+    {
+      "id": "TC-008",
+      "severity": "Blocked",
+      "status": "blocked_by_environment",
+      "area": "external integration",
+      "summary": "Live Ganache and isolated PostgreSQL executions were not performed.",
+      "evidence": "Ganache was unavailable and PostgreSQL requested credentials that were not present locally.",
+      "recommended_fix": "Run the Ganache test only against a disposable local chain. Run the concurrency subset against an isolated PostgreSQL database using non-production credentials."
+    }
+  ],
+  "historical_comparison": {
+    "tests": {
+      "historical": {
+        "total": 138,
+        "passed": 136,
+        "failed_or_error": 1,
+        "skipped": 1
+      },
+      "independently_verified": {
+        "total": 138,
+        "passed": 136,
+        "failed": 0,
+        "errors": 1,
+        "skipped": 1
+      },
+      "result": "Historical counts independently reproduced exactly."
+    },
+    "evaluation": {
+      "result": "Counts, primary strength-5 image metrics and zero false-code result reproduced; timing and two borderline robustness cells differed."
+    }
+  },
+  "academic_claims": {
+    "supported": [
+      "138 current tests exist and were executed.",
+      "136 passed, with one nondeterministic SQLite concurrency error and one external-service skip.",
+      "The synthetic five-sample experiment completed 205 decoding attempts with 0 wrong codes.",
+      "At strength 5.0, the reproduced image metrics were PSNR 41.11 dB, SSIM 0.9934 and mean CIE76 Delta E 1.53."
+    ],
+    "not_supported_by_this_audit": [
+      "Production PostgreSQL concurrency equivalence.",
+      "Live Ethereum or Ganache integration.",
+      "Real-world physical printer-and-camera validation.",
+      "Dedicated independent rotation or sensor-noise sweeps.",
+      "Universal decoding-time performance across hardware."
+    ]
+  },
+  "artifact_index": {
+    "report": "TraceCraft_Experimental_Verification_Report.md",
+    "machine_summary": "TraceCraft_Test_Results.json",
+    "raw_logs_directory": "verification_artifacts/logs",
+    "reproduced_evaluation_directory": "verification_artifacts/evaluation",
+    "temporary_isolated_data_directory": "verification_artifacts/temp",
+    "final_validation_log": "verification_artifacts/logs/final_validation.log"
+  }
+}

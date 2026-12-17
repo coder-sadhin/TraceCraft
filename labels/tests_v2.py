@@ -328,5 +328,10 @@ class MediaVisibilityTests(TestCase):
             product=self.product, from_user=self.potter, to_user=self.buyer, sale_price=Decimal('100')
         )
         self.client.force_login(self.buyer)
+        # An order with somebody else must not expose this admin's payment address.
+        self.assertEqual(self.client.get(url).status_code, 404)
+        OwnershipTransfer.objects.create(
+            product=self.product, from_user=self.admin, to_user=self.buyer, sale_price=Decimal('50')
+        )
         self.assertEqual(self.client.get(url).status_code, 200)
         self.assertEqual(self.client.get(f'/media/{self.admin.profile.payment_qr.name}').status_code, 404)

@@ -101,7 +101,11 @@ def payment_qr(request, user_id):
     user = request.user
     allowed = user.is_admin or user.pk == target.pk
     if not allowed and target.is_admin:
-        allowed = OwnershipTransfer.objects.filter(Q(from_user=user) | Q(to_user=user)).exists()
+        # Only an order that actually involves this admin: the QR is the payee's
+        # address for that deal, not something any marketplace participant may see.
+        allowed = OwnershipTransfer.objects.filter(
+            Q(from_user=target, to_user=user) | Q(from_user=user, to_user=target)
+        ).exists()
     if not allowed:
         raise Http404
     return _inline(target.profile.payment_qr)

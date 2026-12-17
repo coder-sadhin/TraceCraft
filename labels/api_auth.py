@@ -17,12 +17,13 @@ import base64
 import hashlib
 import hmac
 import json
+import random
 import time
 from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
 
 from labels import ratelimit
@@ -60,12 +61,35 @@ def claim_nonce(key_id, nonce):
     ttl = settings.API_CLOCK_SKEW_SECONDS * 2
     if ratelimit.redis_enabled():
         return cache.add(f'labels-api-nonce:{key_id}:{nonce}', 1, timeout=ttl)
-    ApiNonce.objects.filter(key_id=key_id, created_at__lt=timezone.now() - timedelta(seconds=ttl)).delete()
-    try:
-        ApiNonce.objects.create(key_id=key_id, nonce=nonce)
-        return True
-    except IntegrityError:
-        return False
+    # Prune old nonces occasionally, never on every request: under concurrency the
+    # delete only adds lock contention, and a transient lock must not fail the call.
+    if random.random() < 0.05:
+        try:
+            ApiNonce.objects.filter(key_id=key_id, created_at__lt=timezone.now() - timedelta(seconds=ttl)).delete()
+        except OperationalError:
+            pass
+    for attempt in range(4):
+        try:
+            # Savepoint: a duplicate insert must not poison an outer transaction
+            # (ATOMIC_REQUESTS, tests) before the replay answer is returned.
+            with transaction.atomic():
+                ApiNonce.objects.create(key_id=key_id, nonce=nonce)
+            return True
+        except IntegrityError:
+            # Either a replay, or a leftover row older than the TTL that the lazy
+            # prune skipped. Expired nonces are reusable: the timestamp check has
+            # already rejected any request old enough to match them.
+            stale = timezone.now() - timedelta(seconds=ttl)
+            if ApiNonce.objects.filter(key_id=key_id, nonce=nonce, created_at__lt=stale).delete()[0]:
+                continue
+            return False  # another worker already claimed this nonce -> replay
+        except OperationalError as exc:
+            # SQLite "database table is locked" / PostgreSQL deadlock: retry briefly,
+            # the unique constraint still guarantees a single winner.
+            if attempt == 3 or not any(w in str(exc).lower() for w in ('locked', 'deadlock', 'serialize')):
+                raise
+            time.sleep(0.02 * (attempt + 1))
+    return False
 
 
 def authenticate(request):
