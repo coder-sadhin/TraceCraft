@@ -1,5 +1,6 @@
 import io
 from decimal import Decimal
+from unittest import mock
 
 import numpy as np
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -134,6 +135,16 @@ class LabelFlowTests(TestCase):
         photo = simulate.print_and_photograph(self.encoded_rgb(), seed=5)
         self.client.post('/verify/', {'photo': jpeg_upload(photo)})
         self.assertEqual(ScanRecord.objects.get().result, ScanRecord.RESULT_SUSPICIOUS)
+
+    def test_scan_result_survives_an_unwritable_media_folder(self):
+        photo = simulate.print_and_photograph(self.encoded_rgb(), seed=6)
+        with mock.patch('django.core.files.storage.filesystem.FileSystemStorage._save',
+                        side_effect=PermissionError(13, 'Permission denied')):
+            r = self.client.post('/verify/', {'photo': jpeg_upload(photo)}, follow=True)
+        scan = ScanRecord.objects.get()
+        self.assertEqual(scan.result, ScanRecord.RESULT_GENUINE)
+        self.assertFalse(scan.image)
+        self.assertContains(r, 'Genuine TraceCraft piece')
 
     def test_api_decode_and_verify(self):
         r = self.client.post('/api/labels/decode/', {'image': jpeg_upload(self.encoded_rgb())})

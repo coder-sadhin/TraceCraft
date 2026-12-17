@@ -79,7 +79,7 @@
             <figure>
                 <div class="aspect-square rounded-2xl overflow-hidden bg-gray-100">
                     {% if check.overlay %}<img x-show="view==='edits'" src="{{ check.overlay.url }}" class="w-full h-full object-contain" alt="Edited areas">{% endif %}
-                    <img x-show="view==='yours'" {% if check.overlay %}x-cloak{% endif %} src="{{ check.image.url }}" class="w-full h-full object-contain" alt="Uploaded image">
+                    {% if check.image %}<img x-show="view==='yours'" {% if check.overlay %}x-cloak{% endif %} src="{{ check.image.url }}" class="w-full h-full object-contain" alt="Uploaded image">{% endif %}
                 </div>
                 <figcaption class="text-xs text-center text-gray-500 mt-2">{% if check.overlay %}<span x-show="view==='edits'">Changed regions in red</span><span x-show="view==='yours'" x-cloak>Uploaded image</span>{% else %}Uploaded image{% endif %}</figcaption>
             </figure>

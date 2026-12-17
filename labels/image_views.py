@@ -57,7 +57,13 @@ def download_image(request, product_code, image_id):
     if cert is None:  # too small to certify: give the photo as it is
         return FileResponse(pi.image.open('rb'), as_attachment=True,
                             filename=f'{product.unique_code}-{pi.position + 1}.jpg')  # fmt: skip
-    return FileResponse(cert.encoded_file.open('rb'), as_attachment=True, content_type='image/jpeg',
+    try:
+        fh = cert.encoded_file.open('rb')
+    except (OSError, ValueError):
+        logger.warning('Certified copy %s has no readable file', cert.code)
+        messages.error(request, 'That copy is no longer available. Please download it again.')
+        return redirect(product)
+    return FileResponse(fh, as_attachment=True, content_type='image/jpeg',
                         filename=f'{product.unique_code}-{pi.position + 1}-certified.jpg')  # fmt: skip
 
 
@@ -85,6 +91,10 @@ def download_all(request, product_code):
             zf.writestr('README.txt', readme)
     except image_services.RateLimited as exc:
         messages.error(request, str(exc))
+        return redirect(product)
+    except (OSError, ValueError):
+        logger.warning('certified batch download failed', exc_info=True)
+        messages.error(request, 'Could not prepare all the photos right now. Please try again.')
         return redirect(product)
     resp = HttpResponse(buf.getvalue(), content_type='application/zip')
     resp['Content-Disposition'] = f'attachment; filename={product.unique_code}-certified-photos.zip'

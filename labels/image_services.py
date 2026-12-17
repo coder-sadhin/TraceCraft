@@ -249,9 +249,14 @@ def check_image(uploaded_file, request=None, source='web'):
     else:
         check.status = ImageCheck.STATUS_UNCERTIFIED
     check.elapsed_ms = int((time.monotonic() - started) * 1000)
-    check.image.save('check.jpg', ContentFile(_jpeg_bytes(imagemark.working_copy(rgb, 1600), 88)), save=False)
-    if differences and result.overlay is not None:
-        check.overlay.save('edits.jpg', ContentFile(_jpeg_bytes(result.overlay, 88)), save=False)
+    try:
+        check.image.save('check.jpg', ContentFile(_jpeg_bytes(imagemark.working_copy(rgb, 1600), 88)), save=False)
+        if differences and result.overlay is not None:
+            check.overlay.save('edits.jpg', ContentFile(_jpeg_bytes(result.overlay, 88)), save=False)
+    except OSError:
+        # The stored pictures are a convenience; never throw away the verification result
+        # because the media folder is full or not writable.
+        logger.warning('Could not store the checked image for %s', check.pk)
     check.save()
     log_activity('image_check', request, product=check.product,
                  data={'status': check.status, 'code': check.decoded_code, 'check': str(check.pk)})  # fmt: skip

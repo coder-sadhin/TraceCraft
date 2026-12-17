@@ -185,6 +185,28 @@ class CertifiedImageFlowTests(TestCase):
         self.assertContains(r, 'Could not prepare the image')
         self.assertFalse(ImageCertificate.objects.filter(kind='download').exists())
 
+    def test_download_reports_a_missing_certified_file_instead_of_500(self):
+        ImageCertificate.objects.create(
+            code=ImageCertificate.generate_code(), kind='download', product_image=self.pi,
+            product=self.product, product_code=self.product.unique_code, product_name=self.product.name,
+            reference_name=self.pi.image.name, downloaded_by=self.buyer, downloader_role='user',
+            encoded_file='certified/deleted-by-hand.jpg',
+        )  # fmt: skip
+        self.client.force_login(self.buyer)
+        r = self.client.get(f'/products/TC-IMG-1/photos/{self.pi.pk}/download/', follow=True)
+        self.assertContains(r, 'no longer available')
+
+    def test_verify_keeps_the_result_when_the_thumbnail_cannot_be_stored(self):
+        with self.pi.display_image.open('rb') as fh:
+            rgb = np.asarray(Image.open(fh).convert('RGB'))
+        with mock.patch('django.core.files.storage.filesystem.FileSystemStorage._save',
+                        side_effect=PermissionError(13, 'Permission denied')):
+            r = self.client.post('/verify/image/', {'image': upload(rgb)}, follow=True)
+        check = ImageCheck.objects.get()
+        self.assertEqual(check.status, 'certified')
+        self.assertFalse(check.image)
+        self.assertContains(r, 'official TraceCraft listing')
+
     def test_edited_copy_flagged(self):
         with self.pi.display_image.open('rb') as fh:
             rgb = np.asarray(Image.open(fh).convert('RGB'))

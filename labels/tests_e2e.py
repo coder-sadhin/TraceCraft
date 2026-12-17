@@ -16,10 +16,17 @@ from blockchain.models import ChainConfig, LedgerBlock
 from customauth.models import User
 from labels.models import ScanRecord, SecurityLabel
 from labels.watermark import simulate
-from marketplace.models import OwnershipTransfer, Product, RoyaltyPayment
+from marketplace.models import OwnershipTransfer, PlatformSettings, Product, RoyaltyPayment
 
 KEY = 'e2e-key'
 PW = 'Kiln-Fire-2026!'
+
+
+def require_verification():
+    """These journeys go through the emailed confirmation link, so turn the option on."""
+    platform = PlatformSettings.load()
+    platform.require_email_verification = True
+    platform.save(update_fields=['require_email_verification'])
 
 
 def png(color='orange', size=60):
@@ -40,6 +47,7 @@ def photo_of(label, seed):
 class FullJourneyTests(TestCase):
     def setUp(self):
         ChainConfig.objects.create(pk=1, mode='local')
+        require_verification()
         self.admin = User.objects.create_superuser(email='admin@example.com', password=PW, username='admin')
 
     def register(self, username):
@@ -226,6 +234,7 @@ class MarketplaceEdgeCaseTests(TestCase):
         self.admin = User.objects.create_superuser(email='admin@example.com', password=PW, username='admin')
 
     def test_login_before_email_confirmation_resends_link(self):
+        require_verification()
         self.client.post('/auth/register/', {'name': 'New', 'username': 'newbie', 'email': 'newbie@example.com',
                                              'password': PW, 'confirm_password': PW})  # fmt: skip
         sent = len(mail.outbox)

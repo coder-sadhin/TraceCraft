@@ -394,10 +394,14 @@ def verify_upload(uploaded_files, request=None, source='web', expected_code=''):
     scan.reasons = reasons
     source = int(result.details.get('source_photo') or 1) - 1
     source = source if 0 <= source < len(rgbs) else 0
-    scan.image.save(f'scan_{timezone.now():%H%M%S}.jpg', ContentFile(_jpeg(rgbs[source])), save=False)
-    if getattr(result, 'overlay_rgb', None) is not None:
-        scan.overlay.save(f'damage_{timezone.now():%H%M%S}.png', ContentFile(png_bytes(result.overlay_rgb)),
-                          save=False)  # fmt: skip
+    try:
+        scan.image.save(f'scan_{timezone.now():%H%M%S}.jpg', ContentFile(_jpeg(rgbs[source])), save=False)
+        if getattr(result, 'overlay_rgb', None) is not None:
+            scan.overlay.save(f'damage_{timezone.now():%H%M%S}.png', ContentFile(png_bytes(result.overlay_rgb)),
+                              save=False)  # fmt: skip
+    except OSError:
+        # Storing the photos is a convenience; the scan result must survive a full/read-only disk.
+        logger.warning('Could not store the scan photos for label %s', scan.label_id)
     scan.save()
     log_activity(
         'label_scan',
