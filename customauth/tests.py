@@ -9,12 +9,20 @@ from datetime import timedelta
 
 from customauth.models import LoginThrottle, User
 from customauth.security import MAX_LOGIN_FAILURES
+from marketplace.models import PlatformSettings
+
+
+def set_verification(value):
+    platform = PlatformSettings.load()
+    platform.require_email_verification = value
+    platform.save(update_fields=['require_email_verification'])
 
 PASSWORD = 'S0me-Strong-Passw0rd!'
 
 
 class LoginTests(TestCase):
     def test_unverified_user_gets_confirm_email_link_not_reset_link(self):
+        set_verification(True)
         User.objects.create_user(email='a@example.com', password=PASSWORD)
         self.client.post(reverse('customauth:login'), {'email': 'a@example.com', 'password': PASSWORD})
         self.assertEqual(len(mail.outbox), 1)
@@ -64,6 +72,7 @@ class RegisterTests(TestCase):
         return data
 
     def test_register_and_confirm(self):
+        set_verification(True)
         r = self.client.post(reverse('customauth:register'), self._data())
         self.assertRedirects(r, reverse('customauth:login'), fetch_redirect_response=False)
         user = User.objects.get(email='a@example.com')
@@ -73,11 +82,22 @@ class RegisterTests(TestCase):
         self.assertTrue(user.is_active and user.verified_email)
 
     def test_mail_failure_does_not_500_or_leave_an_account(self):
+        set_verification(True)
         with mock.patch.object(EmailMessage, 'send', side_effect=OSError('smtp down')):
             r = self.client.post(reverse('customauth:register'), self._data(email='down@example.com'))
         self.assertEqual(r.status_code, 200)
         self.assertIn('could not send', r.content.decode().lower())
         self.assertFalse(User.objects.filter(email='down@example.com').exists())
+
+    def test_register_without_verification_creates_a_usable_account(self):
+        r = self.client.post(reverse('customauth:register'), self._data())
+        self.assertRedirects(r, reverse('customauth:login'), fetch_redirect_response=False)
+        user = User.objects.get(email='a@example.com')
+        self.assertTrue(user.is_active and user.verified_email)
+        self.assertEqual(user.email_token, '')
+        self.assertEqual(len(mail.outbox), 0)
+        r = self.client.post(reverse('customauth:login'), {'email': 'a@example.com', 'password': PASSWORD})
+        self.assertEqual(r.status_code, 302)
 
     def test_duplicate_email_does_not_crash(self):
         User.objects.create_user(email='a@example.com', password=PASSWORD)

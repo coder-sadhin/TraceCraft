@@ -15,6 +15,7 @@ from customauth.security import clear_failures, lock_remaining, record_failure
 from customauth.forms import LoginForm, ForgotPasswordForm, SetPasswordForm
 from customauth.send_mail import send_confirmation_email, send_password_reset_email
 from marketplace.activity import log_activity
+from marketplace.models import PlatformSettings
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ class LoginView(LoginView):
 
         email = form.cleaned_data['email']
         password = form.cleaned_data['password']
+        require_verification = PlatformSettings.load().require_email_verification
         remaining = lock_remaining(request, email)
         if remaining:
             messages.error(request, f'Too many sign-in attempts. Try again in {max(1, remaining // 60)} minutes.')
@@ -74,7 +76,14 @@ class LoginView(LoginView):
                 elif pending.disabled_by_admin or pending.verified_email:
                     messages.error(request, 'This account has been deactivated. Please contact support.')
                 else:
-                    if self._resend_confirmation(request, pending):
+                    if not require_verification:
+                        # Confirmation was switched off: the password already proves
+                        # ownership, so activate the account instead of blocking sign-in.
+                        pending.is_active = True
+                        pending.verified_email = True
+                        pending.save(update_fields=['is_active', 'verified_email'])
+                        messages.success(request, 'Your account is now active. Please sign in again.')
+                    elif self._resend_confirmation(request, pending):
                         messages.warning(
                             request, 'Please confirm your email first — we just sent you a new confirmation link.'
                         )
@@ -90,7 +99,7 @@ class LoginView(LoginView):
         if user.disabled_by_admin:
             messages.error(request, 'This account has been deactivated. Please contact support.')
             return render(request, self.template_name, {'form': form})
-        if not user.verified_email:
+        if require_verification and not user.verified_email:
             self._resend_confirmation(request, user)
             messages.warning(request, 'Your email is not verified. A new confirmation link has been sent.')
             return render(request, self.template_name, {'form': form})

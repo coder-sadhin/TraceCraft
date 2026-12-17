@@ -779,6 +779,7 @@ def settings_view(request):
             return redirect('panel:settings')
         platform.platform_fee_percent = fee
         platform.default_royalty_percent = royalty
+        platform.require_email_verification = request.POST.get('require_email_verification') == 'on'
         platform.save()
         profile.bank_details = request.POST.get('bank_details', '').strip()
         qr = request.FILES.get('payment_qr')

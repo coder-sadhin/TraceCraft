@@ -19,6 +19,9 @@ class PlatformSettings(models.Model):
 
     platform_fee_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('3.00'))
     default_royalty_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('5.00'))
+    # Off by default: new accounts are usable immediately. When on, registration emails
+    # a confirmation link and the account stays inactive until it is opened.
+    require_email_verification = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

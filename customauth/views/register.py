@@ -13,6 +13,7 @@ from customauth.forms import RegisterForm
 from customauth.models import User
 from customauth.send_mail import send_confirmation_email
 from marketplace.activity import log_activity
+from marketplace.models import PlatformSettings
 
 logger = logging.getLogger(__name__)
 EMAIL_CONFIRMATION_TOKEN_LIFETIME = timedelta(hours=24)
@@ -35,14 +36,22 @@ class RegisterView(View):
             email = form.cleaned_data['email']
             password = form.cleaned_data['password']
 
-            # Generate token and create user
-            token = str(uuid.uuid4())
+            # Email confirmation is optional (admin panel -> Settings). Off by default.
+            verify = PlatformSettings.load().require_email_verification
+            token = str(uuid.uuid4()) if verify else ''
             user = User.objects.create_user(
-                email=email, password=password, username=username, is_active=False,
-                email_token=token, email_token_created_at=timezone.now(),
+                email=email, password=password, username=username,
+                is_active=not verify, verified_email=not verify,
+                email_token=token,
+                email_token_created_at=timezone.now() if verify else None,
             )  # fmt: skip
             user.profile.name = name
             user.profile.save()
+
+            if not verify:
+                log_activity('register', request, user=user, data={'username': username, 'email': email})
+                messages.success(request, 'Your account has been created. You can sign in now.')
+                return redirect('customauth:login')
 
             # Build confirmation link
             confirm_url = request.build_absolute_uri(reverse('customauth:confirm_email', kwargs={'token': token}))
