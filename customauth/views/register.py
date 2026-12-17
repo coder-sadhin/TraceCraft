@@ -47,8 +47,12 @@ class RegisterView(View):
             # Build confirmation link
             confirm_url = request.build_absolute_uri(reverse('customauth:confirm_email', kwargs={'token': token}))
 
-            # Send confirmation email
-            send_confirmation_email(confirm_url, user)
+            # If mail is down, roll the account back: otherwise the address is taken
+            # by an account that can never be activated, and the page returns a 500.
+            if not send_confirmation_email(confirm_url, user):
+                user.delete()
+                messages.error(request, 'We could not send the confirmation email. Please try again in a moment.')
+                return render(request, self.template_name, {'form': form})
             log_activity('register', request, user=user, data={'username': username, 'email': email})
 
             messages.success(request, 'Please check your email to confirm your account.')

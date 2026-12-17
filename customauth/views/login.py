@@ -41,7 +41,7 @@ class LoginView(LoginView):
         user.email_token_created_at = timezone.now()
         user.save(update_fields=['email_token', 'email_token_created_at'])
         link = request.build_absolute_uri(reverse('customauth:confirm_email', args=[user.email_token]))
-        send_confirmation_email(link, user)
+        return send_confirmation_email(link, user)
 
     def post(self, request, *args, **kwargs):
         next_page = request.POST.get('next') or request.GET.get('next', '')
@@ -74,10 +74,14 @@ class LoginView(LoginView):
                 elif pending.disabled_by_admin or pending.verified_email:
                     messages.error(request, 'This account has been deactivated. Please contact support.')
                 else:
-                    self._resend_confirmation(request, pending)
-                    messages.warning(
-                        request, 'Please confirm your email first — we just sent you a new confirmation link.'
-                    )
+                    if self._resend_confirmation(request, pending):
+                        messages.warning(
+                            request, 'Please confirm your email first — we just sent you a new confirmation link.'
+                        )
+                    else:
+                        messages.error(
+                            request, 'We could not send the confirmation email right now. Please try again later.'
+                        )
             else:
                 record_failure(request, email)
                 messages.warning(request, 'Invalid email or password')

@@ -1,4 +1,7 @@
+from unittest import mock
+
 from django.core import mail
+from django.core.mail import EmailMessage
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -68,6 +71,13 @@ class RegisterTests(TestCase):
         r = self.client.get(reverse('customauth:confirm_email', args=[user.email_token]))
         user.refresh_from_db()
         self.assertTrue(user.is_active and user.verified_email)
+
+    def test_mail_failure_does_not_500_or_leave_an_account(self):
+        with mock.patch.object(EmailMessage, 'send', side_effect=OSError('smtp down')):
+            r = self.client.post(reverse('customauth:register'), self._data(email='down@example.com'))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('could not send', r.content.decode().lower())
+        self.assertFalse(User.objects.filter(email='down@example.com').exists())
 
     def test_duplicate_email_does_not_crash(self):
         User.objects.create_user(email='a@example.com', password=PASSWORD)
