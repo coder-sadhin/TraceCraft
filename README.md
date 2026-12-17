@@ -14,7 +14,7 @@
 [![OpenCV](https://img.shields.io/badge/OpenCV-5-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Ethereum](https://img.shields.io/badge/Web3-Ganache-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://web3py.readthedocs.io/)
 
-![Tests](https://img.shields.io/badge/tests-104%20passing-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-138-2ea44f?style=flat-square)
 ![Decoding](https://img.shields.io/badge/simulated%20decode-100%25-2ea44f?style=flat-square)
 ![False codes](https://img.shields.io/badge/false%20codes-0-2ea44f?style=flat-square)
 ![Label size](https://img.shields.io/badge/label-43.3%20mm%20%40%20300%20DPI-c25e3a?style=flat-square)
@@ -710,7 +710,7 @@ print(requests.post("http://127.0.0.1:8000/api/v1/receipts/verify/", data={"rece
 | `python manage.py certify_images` | Certify photos uploaded before the feature |
 | `python manage.py label_print <item> [--test] [--copies N] [--lot L] [--printer Q]` | Print a label sheet or the printer test page through CUPS |
 | `python manage.py prune_scans --days 365 [--dry-run]` | Delete old scan photos (privacy) |
-| `python manage.py test` | 104 automated tests |
+| `python manage.py test` | 138 automated tests (137 passing, 1 skipped: live Ganache) |
 
 ---
 
@@ -888,7 +888,7 @@ styled **404 / 403 / 500** pages (shown when `DEBUG=False`).
 
 ## 🧪 Quality
 
-- ✅ **104 automated tests** (incl. 6 end-to-end journeys, page/auth/error-page checks, signed payload v2, partner API, receipts, rate limits, print PDFs and private-file permissions): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
+- ✅ **138 automated tests** (137 passing, 1 skipped: live Ganache; incl. 6 end-to-end journeys, page/auth/error-page checks, signed payload v2, partner API, receipts, rate limits, print PDFs and private-file permissions): codec round-trip & error correction, print + photo decoding, all-zero & error cases, multi-photo fusion, design detection, calibration, evaluation, verification verdicts, PDF sheets, API, marketplace flows, ledger tamper detection
 - ✅ `flake8` clean · formatted with `black`
 - ✅ **Page tests**: automated tests open the public information pages, navigation, auth pages and error pages and check HTTP status and content; the codec, API and marketplace tests cover the interactive flows
 - ✅ Accessibility basics: skip-to-content link, visible keyboard focus, labelled icon buttons, `autocomplete` on sign-in forms, reduced-motion support

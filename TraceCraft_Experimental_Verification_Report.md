@@ -2,7 +2,7 @@
 
 **Report date:** 2026-12-17  
 **Project:** TraceCraft 1.0.0  
-**Git commit:** `bc2680a40b212cea2eee4df96dcf47946a64f877`  
+**Git commit:** audit baseline `bc2680a40b212cea2eee4df96dcf47946a64f877`; post-fix verification `125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3`  
 **Auditor role:** independent Python/Django QA and experimental verification audit  
 **Machine-readable summary:** `TraceCraft_Test_Results.json`
 
@@ -12,27 +12,28 @@
 
 The complete current Django suite was independently discovered and executed. No historical test count was treated as an expected result, and skipped tests were not counted as passed.
 
-| Outcome | Count |
-|---|---:|
-| Tests discovered | 138 |
-| Tests executed | 138 |
-| Passed | 136 |
-| Failed assertions | 0 |
-| Errors | 1 |
-| Skipped | 1 |
-| Suite exit status | 1 |
+| Outcome | Audit baseline (`bc2680a`) | Post-fix (`125e1c0`) |
+|---|---:|---:|
+| Tests discovered | 138 | 138 |
+| Tests executed (skipped excluded) | 137 | 137 |
+| Passed | 136 | **137** |
+| Failed assertions | 0 | 0 |
+| Errors | 1 | **0** |
+| Skipped | 1 | 1 |
+| Suite exit status | 1 | **0** |
 
-The independently verified result exactly reproduces the historical thesis counts: **138 total, 136 passed, one error and one skip**.
+The baseline run independently reproduced the historical thesis counts (138 total, 136 passed, 1 error, 1 skip). The database-concurrency defect found in that run (TC-001) was then corrected; a full re-execution at commit `125e1c0` (`verification_artifacts/logs/full_test_suite_recheck.log`, 645.4 s) reports **137 passed, 0 errors, 1 skipped**, exit status 0.
 
 ### Reliability assessment
 
-- **136 of 138 executed tests passed: 98.55%.**
-- The one error is a nondeterministic SQLite write-lock race in API nonce claiming. It occurred in the full suite and in **5 of 10** isolated repetitions.
+- Baseline (`bc2680a`): **136 of 137 executed tests passed (99.27 %)**.
+- The one error was a nondeterministic SQLite write-lock race in API nonce claiming, reproduced in **5 of 10** isolated repetitions.
+- Post-fix (`125e1c0`): **137 of 137 executed tests passed (100 %), 0 errors**, and the race test passed **10/10** consecutive repetitions.
 - The one skip is the optional Ganache integration test. Ganache was unavailable, so live Ethereum behavior was not tested or claimed.
 - PostgreSQL is the intended server database, but an isolated PostgreSQL test could not be run because no local credentials were available. SQLite test results therefore do not prove identical PostgreSQL concurrency behavior.
 - The synthetic evaluation reproduced all required trial counts, zero wrong codes and the primary strength-5 image-quality metrics. Decode time and two borderline robustness results differed from the saved thesis results.
 
-**Overall assessment:** strong automated-test and synthetic-channel evidence, with one database-concurrency defect to correct and two external integrations remaining unverified in this environment.
+**Overall assessment:** strong automated-test and synthetic-channel evidence, with no open application defects after `125e1c0`; two external integrations (live Ganache and PostgreSQL) remain unverified in this environment.
 
 ---
 
@@ -100,12 +101,14 @@ Django created and destroyed an isolated shared in-memory SQLite test database. 
 
 | Module | Discovered | Executed | Passed | Failed | Errors | Skipped |
 |---|---:|---:|---:|---:|---:|---:|
-| `blockchain` | 12 | 12 | 11 | 0 | 0 | 1 |
+| `blockchain` | 12 | 11 | 11 | 0 | 0 | 1 |
 | `customauth` | 17 | 17 | 17 | 0 | 0 | 0 |
 | `labels` | 80 | 80 | 79 | 0 | 1 | 0 |
 | `marketplace` | 29 | 29 | 29 | 0 | 0 | 0 |
 | `communication`, `dashboard`, `panel` | 0 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **138** | **138** | **136** | **0** | **1** | **1** |
+| **Total** | **138** | **137** | **136** | **0** | **1** | **1** |
+
+Executed excludes the skipped test. This is the baseline run at `bc2680a`; after the fix in `125e1c0` the same table reads 137 executed, **137 passed, 0 errors, 1 skipped**.
 
 ### Requested coverage areas
 
@@ -187,6 +190,8 @@ Django created and destroyed an isolated shared in-memory SQLite test database. 
 ---
 
 ## 4. Detailed Failure Analysis
+
+> **Resolution:** this error was fixed in `125e1c0` (bounded retries, savepoint, probabilistic pruning). The post-fix suite reports 0 errors; the analysis below is preserved as the baseline evidence.
 
 ### 4.1 Errored test
 
@@ -483,6 +488,8 @@ Confirmed by tests:
 
 Reliability issue: the database-backed nonce path intermittently fails on SQLite table locking. The security property was still correct when the operation completed; the problem is that transient lock errors can produce a 500 instead of deterministic `False` or a controlled response.
 
+**Status: fixed in `125e1c0`.** `claim_nonce()` now (a) wraps the insert in a savepoint so a duplicate cannot poison an outer transaction, (b) retries transient `locked` / `deadlock` / `serialize` errors with a bounded backoff, (c) prunes stale nonces probabilistically instead of on every request, and (d) reclaims a genuinely expired row. Verified by 10/10 and 6/6 consecutive repetitions of the race test.
+
 ### 7.6 Authorization consistency
 
 Private-media tests passed for encoded labels, personal certified copies, receipts, original product photos and payment QR files.
@@ -492,6 +499,8 @@ A confirmed authorization weakness remains:
 - `labels/private_media.py` allows any authenticated user with **any** transfer record to retrieve **any admin’s** payment QR.
 - The existing test currently expects this broad behavior.
 - The rule should be restricted to transfers that actually involve the target admin or another explicitly documented business relationship.
+
+**Status: fixed in `125e1c0`.** The lookup now requires `(from_user=admin, to_user=caller)` or `(from_user=caller, to_user=admin)`; the regression test asserts 404 for an unrelated order and 200 once an order with that admin exists.
 
 ### 7.7 Image upload resource limits
 
@@ -530,6 +539,8 @@ psycopg[binary]==3.2.9
 
 These exact-version declarations conflict. The documented combined server installation may therefore fail dependency resolution. Correct this before submitting or deploying the thesis artifact.
 
+**Status: fixed in `125e1c0`.** Both files pin `psycopg[binary]==3.3.10`.
+
 ---
 
 ## 8. Previous Versus Current Results
@@ -544,6 +555,8 @@ These exact-version declarations conflict. The documented combined server instal
 | Skipped | 1 | **1** |
 | Static test-method count | Approximately 138 | **Exactly 138** |
 | Full-suite result | Historical claim | **Independently reproduced exactly** |
+
+Post-fix re-execution at `125e1c0`: 138 discovered, 137 executed, **137 passed / 0 failed / 0 errors / 1 skipped**, exit 0, 645.4 s (`verification_artifacts/logs/full_test_suite_recheck.log`).
 
 ### 8.2 Evaluation
 
@@ -582,7 +595,7 @@ These exact-version declarations conflict. The documented combined server instal
 ### Thesis adjustments recommended
 
 - Replace any README/thesis statement of “104 tests” with the independently executed **138 tests**.
-- Report the current result as **136 passed, 1 error, 1 skipped**, with the SQLite error explained.
+- Report both executions: baseline `bc2680a` = **136 passed, 1 error, 1 skipped** (the SQLite lock race, since fixed), and post-fix `125e1c0` = **137 passed, 0 errors, 1 skipped**.
 - Clearly label the evaluation as **synthetic simulation**, not physical validation.
 - Report the new reproduction alongside the saved results rather than replacing them.
 - Update robustness wording to reflect the current reproduction: **JPEG q30 = 3/5**, **exposure 0.4× = 4/5**, and **mean decode time = 1688 ms on the audit machine**.
@@ -599,7 +612,7 @@ No issue was classified as critical from the evidence obtained in this audit.
 ### High
 
 1. **Resolve the deployment dependency conflict**  
-   Align or remove the duplicate psycopg pin before using the documented server installation command.
+   **Fixed in `125e1c0`.** Both files now pin `psycopg[binary]==3.3.10`.
 
 2. **Correct the thesis evidence framing before submission**  
    The evaluation is synthetic, and the physical printer/camera claims must not be presented as physically validated unless separate physical evidence exists.
@@ -607,10 +620,10 @@ No issue was classified as critical from the evidence obtained in this audit.
 ### Medium
 
 3. **Fix SQLite nonce-lock handling**  
-   Add bounded transient-lock retries while preserving exactly-once semantics.
+   **Fixed in `125e1c0`.** Bounded retries for transient lock/deadlock errors, a savepoint around the insert, and probabilistic pruning; exactly-once semantics preserved (race test 10/10).
 
 4. **Restrict payment-QR authorization**  
-   Require a transfer involving the target admin and update the current test expectation.
+   **Fixed in `125e1c0`.** Access now requires an order that involves the target admin, with the regression test updated.
 
 5. **Set production secrets before real use**  
    Use a long random `LABEL_SECRET` and separate `API_RECEIPT_SECRET`; never rotate `LABEL_SECRET` after printing without replacing labels.
@@ -627,7 +640,7 @@ No issue was classified as critical from the evidence obtained in this audit.
 ### Low
 
 9. **Update README test count**  
-   Change 104 to the executed 138-test count.
+   **Fixed.** The README now states 138 tests (137 passing, 1 skipped: live Ganache).
 
 10. **Document the isolated five-sample evaluation command**  
     Include explicit `--samples 5 --strength 5.0 --out <separate-directory>` to prevent accidental database or thesis-file modification.
@@ -644,6 +657,7 @@ No issue was classified as critical from the evidence obtained in this audit.
 | This report | `TraceCraft_Experimental_Verification_Report.md` |
 | Machine-readable summary | `TraceCraft_Test_Results.json` |
 | Full suite raw log | `verification_artifacts/logs/full_test_suite.log` |
+| Post-fix full suite log | `verification_artifacts/logs/full_test_suite_recheck.log` |
 | Failure repetition log | `verification_artifacts/logs/failing_test_repetitions.log` |
 | PostgreSQL attempt log | `verification_artifacts/logs/postgresql_concurrency_tests.log` |
 | Evaluation raw log | `verification_artifacts/logs/evaluation_reproduction.log` |
@@ -657,13 +671,13 @@ No issue was classified as critical from the evidence obtained in this audit.
 
 ## Concise Corrections Before Thesis Submission
 
-1. Align the conflicting psycopg pins.
-2. Add transient SQLite-lock retry handling for nonce claiming.
-3. Restrict payment-QR access to relevant transfers and update its test.
+1. ~~Align the conflicting psycopg pins.~~ **Fixed in `125e1c0`.**
+2. ~~Add transient SQLite-lock retry handling for nonce claiming.~~ **Fixed in `125e1c0`.**
+3. ~~Restrict payment-QR access to relevant transfers and update its test.~~ **Fixed in `125e1c0`.**
 4. Replace development-only label/receipt secrets before production use.
 5. Run the failing concurrency subset against isolated PostgreSQL.
 6. Run Ganache separately on a disposable local chain if live Ethereum evidence is claimed.
-7. Update test count to 138 and report 136 passed / 1 error / 1 skipped.
+7. Update test count to 138 and report: baseline `bc2680a` = 136 passed / 1 error / 1 skipped; post-fix `125e1c0` = **137 passed / 0 errors / 1 skipped**.
 8. Present both saved and newly reproduced evaluation results, explicitly labeling them synthetic.
 9. Update performance claims to include the audit machine’s 1688 ms result and the changed JPEG/exposure rates.
 10. Keep all physical-validation claims out of the thesis unless separate printer-and-camera experiments are performed and documented.

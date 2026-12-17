@@ -8,7 +8,8 @@
     "git_commit": "bc2680a40b212cea2eee4df96dcf47946a64f877",
     "source_changes_made": false,
     "original_development_database_preserved": true,
-    "original_evaluation_files_preserved": true
+    "original_evaluation_files_preserved": true,
+    "post_fix_commit": "125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3"
   },
   "environment": {
     "os": "Zorin OS 18.1 (Ubuntu 24.04 noble base)",
@@ -118,7 +119,8 @@
         "recommendation": "To execute it, start a disposable local Ganache instance and set GANACHE_TESTS=1. This audit did not deploy a contract and does not claim live Ethereum testing."
       }
     ],
-    "raw_log": "verification_artifacts/logs/full_test_suite.log"
+    "raw_log": "verification_artifacts/logs/full_test_suite.log",
+    "note": "Baseline execution before the corrective commit; see post_fix_verification."
   },
   "configuration_checks": {
     "django_check": {
@@ -263,29 +265,35 @@
     {
       "id": "TC-001",
       "severity": "Medium",
-      "status": "confirmed",
+      "status": "fixed",
       "area": "database concurrency",
       "summary": "API nonce claiming intermittently raises SQLite database-table-locked errors.",
       "evidence": "Full-suite error plus 5 errors in 10 isolated repetitions.",
-      "recommended_fix": "Add bounded retry handling for transient SQLite locked/busy errors while preserving exactly-once semantics."
+      "recommended_fix": "Add bounded retry handling for transient SQLite locked/busy errors while preserving exactly-once semantics.",
+      "fixed_in_commit": "125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3",
+      "fix_evidence": "Bounded retries for transient lock/deadlock errors, savepoint around the insert, probabilistic pruning, expired-row reclaim; race test 10/10."
     },
     {
       "id": "TC-002",
       "severity": "High",
-      "status": "confirmed",
+      "status": "fixed",
       "area": "deployment packaging",
       "summary": "requirements.txt pins psycopg 3.3.10 while requirements-deploy.txt pins psycopg 3.2.9.",
       "evidence": "Mutually exclusive exact pins at requirements.txt:17 and requirements-deploy.txt:3.",
-      "recommended_fix": "Remove the duplicate deploy requirement or align it with the primary pin before using the documented server installation command."
+      "recommended_fix": "Remove the duplicate deploy requirement or align it with the primary pin before using the documented server installation command.",
+      "fixed_in_commit": "125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3",
+      "fix_evidence": "requirements.txt and requirements-deploy.txt both pin psycopg[binary]==3.3.10."
     },
     {
       "id": "TC-003",
       "severity": "Medium",
-      "status": "confirmed",
+      "status": "fixed",
       "area": "authorization",
       "summary": "Payment-QR access for admin targets is broader than the stated order-participant rule.",
       "evidence": "labels/private_media.py grants access when the requester has any transfer record; labels/tests_v2.py currently expects this broad result.",
-      "recommended_fix": "Bind access to a transfer that actually pays the target admin and update the test to reject unrelated transfers."
+      "recommended_fix": "Bind access to a transfer that actually pays the target admin and update the test to reject unrelated transfers.",
+      "fixed_in_commit": "125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3",
+      "fix_evidence": "Payment QR now requires an order involving the target admin; regression test asserts 404 for unrelated orders."
     },
     {
       "id": "TC-004",
@@ -308,11 +316,13 @@
     {
       "id": "TC-006",
       "severity": "Low",
-      "status": "confirmed",
+      "status": "fixed",
       "area": "documentation",
       "summary": "README reports 104 tests although the current suite contains and executed 138 tests.",
       "evidence": "Django discovered 138 tests; README command reference says 104.",
-      "recommended_fix": "Update the README and thesis test count to the executed 138-test result."
+      "recommended_fix": "Update the README and thesis test count to the executed 138-test result.",
+      "fixed_in_commit": "125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3",
+      "fix_evidence": "README now states 138 tests (137 passing, 1 skipped)."
     },
     {
       "id": "TC-007",
@@ -376,5 +386,19 @@
     "reproduced_evaluation_directory": "verification_artifacts/evaluation",
     "temporary_isolated_data_directory": "verification_artifacts/temp",
     "final_validation_log": "verification_artifacts/logs/final_validation.log"
+  },
+  "post_fix_verification": {
+    "date": "2026-12-18",
+    "commit": "125e1c03d1fea8fdc7fa34fc80fc1ae6cf52c7b3",
+    "command": "LOGS_DIR=verification_artifacts/runtime_logs MEDIA_DIR=verification_artifacts/runtime_media venv/bin/python manage.py test --verbosity 2",
+    "log": "verification_artifacts/logs/full_test_suite_recheck.log",
+    "discovered": 138,
+    "executed": 137,
+    "passed": 137,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 1,
+    "exit_status": 0,
+    "django_reported_duration_seconds": 645.425
   }
 }
