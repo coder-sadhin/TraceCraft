@@ -126,6 +126,9 @@ def download_certificate(product_image, request):
                                            created_at__gte=since)  # fmt: skip
     mine = mine.filter(downloaded_by=user) if user else mine.filter(downloaded_by__isnull=True, ip_address=ip)
     cert = mine.first()
+    if cert is not None and not cert.encoded_file:
+        cert.delete()  # row left behind by a download whose file could not be written
+        cert = None
     if cert is None:
         hour = timezone.now() - timedelta(hours=1)
         recent = ImageCertificate.objects.filter(kind=ImageCertificate.KIND_DOWNLOAD, created_at__gte=hour)
@@ -142,15 +145,23 @@ def download_certificate(product_image, request):
             ip_address=ip,
         )  # fmt: skip
         encoded = imagemark.encode_photo(original, cert.code, image_secret())
-        cert.quality = wm_metrics.report(imagemark.working_copy(original), encoded)
-        exif = Image.Exif()
-        verify_url = settings.SITE_URL.rstrip('/') + reverse('labels:verify_image')
-        exif[0x010E] = f'Certified TraceCraft image of {product.name} ({product.unique_code}). Verify: {verify_url}'
-        exif[0x013B] = product.creator.profile.name or product.creator.display_name  # Artist
-        exif[0x8298] = f'(c) {product.creator.display_name} via TraceCraft'  # Copyright
-        cert.encoded_file.save(f'{product.unique_code.lower()}-{cert.code}.jpg',
-                               ContentFile(_jpeg_bytes(encoded, 95, exif.tobytes())), save=False)  # fmt: skip
-        cert.save(update_fields=['quality', 'encoded_file'])
+        try:
+            cert.quality = wm_metrics.report(imagemark.working_copy(original), encoded)
+            exif = Image.Exif()
+            verify_url = settings.SITE_URL.rstrip('/') + reverse('labels:verify_image')
+            exif[0x010E] = (
+                f'Certified TraceCraft image of {product.name} ({product.unique_code}). Verify: {verify_url}'
+            )
+            exif[0x013B] = product.creator.profile.name or product.creator.display_name  # Artist
+            exif[0x8298] = f'(c) {product.creator.display_name} via TraceCraft'  # Copyright
+            cert.encoded_file.save(f'{product.unique_code.lower()}-{cert.code}.jpg',
+                                   ContentFile(_jpeg_bytes(encoded, 95, exif.tobytes())), save=False)  # fmt: skip
+            cert.save(update_fields=['quality', 'encoded_file'])
+        except Exception:
+            # never leave a certificate row whose encoded copy does not exist: it would be
+            # handed out again for 24 h and fail on download
+            cert.delete()
+            raise
         log_activity('image_download', request, product=product, data={'certificate': cert.code})
     ImageCertificate.objects.filter(pk=cert.pk).update(download_count=cert.download_count + 1)
     return cert

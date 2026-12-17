@@ -163,6 +163,28 @@ class CertifiedImageFlowTests(TestCase):
         self.client.force_login(self.potter)
         self.assertContains(self.client.get(check.get_absolute_url()), 'b@example.com')  # visible to the potter
 
+    def test_interrupted_download_does_not_reuse_a_certificate_without_a_file(self):
+        orphan = ImageCertificate.objects.create(
+            code=ImageCertificate.generate_code(), kind='download', product_image=self.pi,
+            product=self.product, product_code=self.product.unique_code, product_name=self.product.name,
+            reference_name=self.pi.image.name, downloaded_by=self.buyer, downloader_role='user',
+        )  # fmt: skip
+        self.client.force_login(self.buyer)
+        r = self.client.get(f'/products/TC-IMG-1/photos/{self.pi.pk}/download/')
+        self.assertEqual(r['Content-Type'], 'image/jpeg')
+        b''.join(r.streaming_content)
+        self.assertFalse(ImageCertificate.objects.filter(pk=orphan.pk).exists())
+        fresh = ImageCertificate.objects.get(kind='download')
+        self.assertTrue(fresh.encoded_file)
+
+    def test_download_keeps_no_row_when_the_file_cannot_be_written(self):
+        self.client.force_login(self.buyer)
+        with mock.patch('django.core.files.storage.filesystem.FileSystemStorage._save',
+                        side_effect=PermissionError(13, 'Permission denied')):
+            r = self.client.get(f'/products/TC-IMG-1/photos/{self.pi.pk}/download/', follow=True)
+        self.assertContains(r, 'Could not prepare the image')
+        self.assertFalse(ImageCertificate.objects.filter(kind='download').exists())
+
     def test_edited_copy_flagged(self):
         with self.pi.display_image.open('rb') as fh:
             rgb = np.asarray(Image.open(fh).convert('RGB'))
